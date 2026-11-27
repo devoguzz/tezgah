@@ -1,4 +1,5 @@
 import React from 'react';
+import { CRITICAL_FONT_PRELOAD_HREF } from '@tezgah/ui';
 
 export const metadata = {
   title: 'Tezgah Storefront',
@@ -8,6 +9,15 @@ export const metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
     <html lang="tr">
+      <head>
+        <link
+          rel="preload"
+          as="font"
+          type="font/woff2"
+          href={CRITICAL_FONT_PRELOAD_HREF}
+          crossOrigin="anonymous"
+        />
+      </head>
       <body>{children}</body>
     </html>
   );

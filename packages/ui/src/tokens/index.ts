@@ -329,26 +329,14 @@ export const MOTION_SCALE = [
 
 export const BREAKPOINTS = [390, 768, 1024, 1280, 1440] as const;
 
+export const CRITICAL_FONT_PRELOAD_HREF = '/fonts/ibm-plex-sans-latin-400-normal.woff2';
+
 export const FONT_PRELOAD_LINKS = [
   {
     rel: 'preload',
     as: 'font',
     type: 'font/woff2',
-    href: '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2',
-    crossOrigin: 'anonymous',
-  },
-  {
-    rel: 'preload',
-    as: 'font',
-    type: 'font/woff2',
-    href: '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2',
-    crossOrigin: 'anonymous',
-  },
-  {
-    rel: 'preload',
-    as: 'font',
-    type: 'font/woff2',
-    href: '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2',
+    href: CRITICAL_FONT_PRELOAD_HREF,
     crossOrigin: 'anonymous',
   },
 ] as const;

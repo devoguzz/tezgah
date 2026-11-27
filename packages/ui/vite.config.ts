@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
+    assetsInlineLimit: 0,
     lib: {
       entry: resolve(import.meta.dirname, 'src/index.ts'),
       name: 'TezgahUI',
@@ -24,6 +25,17 @@ export default defineConfig({
         'motion',
         'motion/react',
       ],
+      output: {
+        assetFileNames: (assetInfo) => {
+          if (assetInfo.names.some((n) => n.endsWith('.woff2'))) {
+            return 'fonts/[name][extname]';
+          }
+          if (assetInfo.names.some((n) => n.endsWith('.css'))) {
+            return 'index[extname]';
+          }
+          return 'assets/[name]-[hash][extname]';
+        },
+      },
     },
   },
 });
