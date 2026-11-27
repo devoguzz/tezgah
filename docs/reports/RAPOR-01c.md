@@ -16,9 +16,12 @@ CI ortamında `pnpm lint` adımının `pnpm build`'den önce çalışması neden
 
 ## 4. Dosyalar
 
-- `packages/ui/package.json`: `"types": "./src/index.ts"` ve `exports["."]` altında `"types": "./src/index.ts"`, `"import": "./dist/index.js"`, `"default": "./dist/index.js"` tanımlandı.
+- `packages/ui/package.json`: `"types": "./src/index.ts"`, `exports["."]` ve `exports["./tokens"]` altında `"types": "./src/index.ts"`, `"import": "./dist/index.js"`, `"default": "./dist/index.js"` tanımlandı.
+- `packages/ui/vite.config.ts`: Next.js 16 App Router Server Component uyumluluğu için `rollupOptions.output.banner: '"use client";'` eklendi.
 - `packages/contracts/package.json`: `exports["."]` altında `"types": "./src/index.ts"`, `"import": "./src/index.ts"`, `"default": "./dist/index.js"` tanımlandı.
 - `packages/mocks/package.json`: `exports["."]` altında `"types": "./src/index.ts"`, `"import": "./src/index.ts"`, `"default": "./dist/index.js"` tanımlandı.
+- `apps/storefront/tsconfig.json`: `jsx: "react-jsx"` ve `.next/dev/types/**/*.ts` kapsamı korundu.
+- `apps/storefront/vitest.config.ts`: Vitest'in Next.js derlemesinden bağımsız olarak JSX dosyalarını işlemesi sağlandı.
 - `turbo.json`: `lint`, `typecheck` ve `test` görevlerinden `"dependsOn": ["^build"]` kaldırıldı.
 - `docs/AGENT_RULES.md`: Çalışma Kuralları bölümüne 5. madde olarak temiz ortamda CI sırasıyla (`install → lint → typecheck → test → build`) doğrulama kuralı eklendi.
 - `README.md`: Raporlar listesine `RAPOR-01c` eklendi.

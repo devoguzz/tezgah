@@ -26,6 +26,7 @@ export default defineConfig({
         'motion/react',
       ],
       output: {
+        banner: '"use client";',
         assetFileNames: (assetInfo) => {
           if (assetInfo.names.some((n) => n.endsWith('.woff2'))) {
             return 'fonts/[name][extname]';

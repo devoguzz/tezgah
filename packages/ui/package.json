@@ -11,6 +11,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./tokens": {
+      "types": "./src/tokens/index.ts",
+      "import": "./src/tokens/index.ts",
+      "default": "./dist/index.js"
+    },
     "./styles.css": "./dist/index.css",
     "./fonts/*": "./dist/fonts/*"
   },
