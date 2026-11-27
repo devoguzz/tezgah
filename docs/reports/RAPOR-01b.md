@@ -420,6 +420,7 @@ Kendi bilgisayarınızda (Windows, Git Bash) aşağıdaki komutlarla tüm düzel
 ## 17. Commit listesi
 
 ```text
+8b45793 docs: add RAPOR-01b, screenshots, and update README report index
 bf1903a refactor(ui): split 39 components into dedicated folders with keyboard tests and 98% coverage
 d149571 perf(ui): extract external latin/latin-ext woff2 fonts and add preload links
 4f008ea chore(deps): upgrade packages to latest stable majors and set Active LTS in .nvmrc
