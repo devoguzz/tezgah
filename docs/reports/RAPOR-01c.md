@@ -239,6 +239,8 @@ rm -rf packages/*/dist apps/*/dist apps/storefront/.next packages/ui/storybook-s
 ## 17. Commit listesi
 
 ```text
+e042783 docs: add RAPOR-01c and update README report index
+60dd632 fix(ci): resolve workspace package types from source without prior build
 7ac82ce chore(ui): remove superseded monolithic components.test.tsx
 f354210 docs(report): sync commit hash list in RAPOR-01b
 8b45793 docs: add RAPOR-01b, screenshots, and update README report index
