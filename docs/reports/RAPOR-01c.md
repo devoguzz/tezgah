@@ -242,6 +242,9 @@ rm -rf packages/*/dist apps/*/dist apps/storefront/.next packages/ui/storybook-s
 ## 17. Commit listesi
 
 ```text
+bf85679 fix(ci): ensure clean build and test compatibility across storefront and ui
+a2afeaf fix(storefront): add vitest JSX config and commit Next.js tsconfig updates
+d3569ab docs(report): sync commit hash list in RAPOR-01c
 e042783 docs: add RAPOR-01c and update README report index
 60dd632 fix(ci): resolve workspace package types from source without prior build
 7ac82ce chore(ui): remove superseded monolithic components.test.tsx
