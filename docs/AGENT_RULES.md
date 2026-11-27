@@ -57,6 +57,8 @@ Avrupa'daki gerçekçi küçük işletmelere uygun olsun.
    - .env, anahtar, token ve kişisel bilgi commit'leme; .env.example kullan.
 4. Her promptun sonunda docs/reports/ klasörüne RAPOR-XX.md yaz (XX = prompt
    numarası) ve README'deki "Raporlar" listesine ekle.
+5. Kalite kapılarını raporlamadan önce bütün build çıktılarını sil ve CI'daki adım
+   sırasıyla (install → lint → typecheck → test → build) temiz ortamda çalıştır.
 
 # RAPOR ŞABLONU (Türkçe, A'dan Z'ye, eksiksiz)
 
