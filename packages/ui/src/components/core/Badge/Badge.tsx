@@ -1,4 +1,13 @@
 import React from 'react';
+import {
+  Clock,
+  CreditCard,
+  PackageCheck,
+  Truck,
+  CircleCheck,
+  CircleX,
+  RotateCcw,
+} from 'lucide-react';
 import { cn } from '../../../utils/intl';
 import type { OrderStatusType } from '../../../tokens';
 
@@ -35,6 +44,18 @@ const BADGE_TONE_STYLES: Record<BadgeTone, string> = {
     'bg-[var(--tz-order-refunded-bg)] text-[var(--tz-order-refunded-text)] border-[var(--tz-order-refunded-border)]',
 };
 
+const ORDER_STATUS_ICONS: Partial<
+  Record<BadgeTone, React.ComponentType<{ className?: string; strokeWidth?: number }>>
+> = {
+  pending: Clock,
+  paid: CreditCard,
+  fulfilled: PackageCheck,
+  shipped: Truck,
+  delivered: CircleCheck,
+  cancelled: CircleX,
+  refunded: RotateCcw,
+};
+
 export function Badge({
   tone = 'neutral',
   dot = true,
@@ -42,21 +63,31 @@ export function Badge({
   children,
   ...props
 }: BadgeProps): React.JSX.Element {
+  const StatusIcon = ORDER_STATUS_ICONS[tone];
+
   return (
     <span
       className={cn(
         'inline-flex items-center gap-[var(--tz-space-1)] px-[var(--tz-space-2)] py-[var(--tz-space-0-5)]',
-        'tz-text-xs font-[var(--tz-weight-medium)] rounded-[var(--tz-radius-default)] border',
+        'tz-text-xs font-[var(--tz-weight-medium)] rounded-[var(--tz-radius-default)] border whitespace-nowrap',
         BADGE_TONE_STYLES[tone],
         className,
       )}
       {...props}
     >
-      {dot && (
-        <span
+      {StatusIcon ? (
+        <StatusIcon
           aria-hidden="true"
-          className="w-[var(--tz-space-1)] h-[var(--tz-space-1)] rounded-[var(--tz-radius-pill)] bg-current"
+          strokeWidth={1.5}
+          className="w-[var(--tz-space-3)] h-[var(--tz-space-3)] shrink-0"
         />
+      ) : (
+        dot && (
+          <span
+            aria-hidden="true"
+            className="w-[var(--tz-space-1)] h-[var(--tz-space-1)] rounded-[var(--tz-radius-pill)] bg-current shrink-0"
+          />
+        )
       )}
       {children}
     </span>

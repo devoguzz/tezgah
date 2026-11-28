@@ -82,31 +82,31 @@
   --tz-info-solid: #1e579e;
 
   /* 1.4 Order Status Semantic Mapping */
-  /* pending */
+  /* pending: warning */
   --tz-order-pending-bg: var(--tz-warning-subtle);
   --tz-order-pending-border: var(--tz-warning-border);
   --tz-order-pending-text: var(--tz-warning-text);
-  /* paid */
+  /* paid: info */
   --tz-order-paid-bg: var(--tz-info-subtle);
   --tz-order-paid-border: var(--tz-info-border);
   --tz-order-paid-text: var(--tz-info-text);
-  /* fulfilled */
-  --tz-order-fulfilled-bg: var(--tz-accent-2);
-  --tz-order-fulfilled-border: var(--tz-accent-5);
-  --tz-order-fulfilled-text: var(--tz-accent-10);
-  /* shipped */
-  --tz-order-shipped-bg: var(--tz-info-subtle);
-  --tz-order-shipped-border: var(--tz-info-border);
-  --tz-order-shipped-text: var(--tz-info-text);
-  /* delivered */
+  /* fulfilled: neutral-accent (nötr-vurgu) */
+  --tz-order-fulfilled-bg: #eef1f6;
+  --tz-order-fulfilled-border: #b8c4d8;
+  --tz-order-fulfilled-text: #273752;
+  /* shipped: accent (vurgu) */
+  --tz-order-shipped-bg: var(--tz-accent-2);
+  --tz-order-shipped-border: var(--tz-accent-5);
+  --tz-order-shipped-text: var(--tz-accent-10);
+  /* delivered: success */
   --tz-order-delivered-bg: var(--tz-success-subtle);
   --tz-order-delivered-border: var(--tz-success-border);
   --tz-order-delivered-text: var(--tz-success-text);
-  /* cancelled */
+  /* cancelled: critical */
   --tz-order-cancelled-bg: var(--tz-critical-subtle);
   --tz-order-cancelled-border: var(--tz-critical-border);
   --tz-order-cancelled-text: var(--tz-critical-text);
-  /* refunded */
+  /* refunded: neutral (nötr) */
   --tz-order-refunded-bg: var(--tz-neutral-3);
   --tz-order-refunded-border: var(--tz-neutral-6);
   --tz-order-refunded-text: var(--tz-neutral-11);
@@ -264,13 +264,13 @@
   --tz-order-paid-border: var(--tz-info-border);
   --tz-order-paid-text: var(--tz-info-text);
 
-  --tz-order-fulfilled-bg: var(--tz-accent-2);
-  --tz-order-fulfilled-border: var(--tz-accent-5);
-  --tz-order-fulfilled-text: var(--tz-accent-11);
+  --tz-order-fulfilled-bg: #192130;
+  --tz-order-fulfilled-border: #3b4b68;
+  --tz-order-fulfilled-text: #c7d5ec;
 
-  --tz-order-shipped-bg: var(--tz-info-subtle);
-  --tz-order-shipped-border: var(--tz-info-border);
-  --tz-order-shipped-text: var(--tz-info-text);
+  --tz-order-shipped-bg: var(--tz-accent-2);
+  --tz-order-shipped-border: var(--tz-accent-5);
+  --tz-order-shipped-text: var(--tz-accent-11);
 
   --tz-order-delivered-bg: var(--tz-success-subtle);
   --tz-order-delivered-border: var(--tz-success-border);
@@ -423,6 +423,7 @@
 [data-tenant-font='sans'] {
   --tz-font-heading: var(--tz-font-sans);
 }
+[data-tenant-font='serif'],
 [data-tenant-font='fraunces'] {
   --tz-font-heading: var(--tz-font-serif);
 }

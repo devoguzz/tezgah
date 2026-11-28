@@ -2,7 +2,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export type TenantAccentPreset = 'navy' | 'slate' | 'forest' | 'terracotta' | 'teal' | 'plum';
 
-export type TenantHeadingFont = 'sans' | 'fraunces';
+export type TenantHeadingFont = 'sans' | 'serif' | 'fraunces';
 
 export type OrderStatusType =
   'pending' | 'paid' | 'fulfilled' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
@@ -200,6 +200,33 @@ export const SEMANTIC_CONTRAST_PAIRS: ColorContrastPair[] = [
     backgroundHex: '#eef4fb',
     usage: '--tz-info-text on --tz-info-subtle',
   },
+  {
+    id: 'light-order-fulfilled',
+    labelTr: 'Sipariş Hazırlanıyor (Nötr-Vurgu) / Arka Plan',
+    labelEn: 'Order Fulfilled (Neutral-Accent) / BG',
+    theme: 'light',
+    foregroundHex: '#273752',
+    backgroundHex: '#eef1f6',
+    usage: '--tz-order-fulfilled-text on --tz-order-fulfilled-bg',
+  },
+  {
+    id: 'light-order-shipped',
+    labelTr: 'Sipariş Kargoda (Vurgu) / Arka Plan',
+    labelEn: 'Order Shipped (Accent) / BG',
+    theme: 'light',
+    foregroundHex: '#173466',
+    backgroundHex: '#eef3fa',
+    usage: '--tz-order-shipped-text on --tz-order-shipped-bg',
+  },
+  {
+    id: 'light-order-refunded',
+    labelTr: 'Sipariş İade (Nötr) / Arka Plan',
+    labelEn: 'Order Refunded (Neutral) / BG',
+    theme: 'light',
+    foregroundHex: '#343a40',
+    backgroundHex: '#f1f3f5',
+    usage: '--tz-order-refunded-text on --tz-order-refunded-bg',
+  },
   // Dark theme semantic pairs
   {
     id: 'dark-primary-text',
@@ -263,6 +290,33 @@ export const SEMANTIC_CONTRAST_PAIRS: ColorContrastPair[] = [
     foregroundHex: '#8cc0f8',
     backgroundHex: '#122136',
     usage: '--tz-info-text on --tz-info-subtle',
+  },
+  {
+    id: 'dark-order-fulfilled',
+    labelTr: 'Sipariş Hazırlanıyor (Nötr-Vurgu) / Arka Plan (Koyu)',
+    labelEn: 'Order Fulfilled (Neutral-Accent) / BG (Dark)',
+    theme: 'dark',
+    foregroundHex: '#c7d5ec',
+    backgroundHex: '#192130',
+    usage: '--tz-order-fulfilled-text on --tz-order-fulfilled-bg',
+  },
+  {
+    id: 'dark-order-shipped',
+    labelTr: 'Sipariş Kargoda (Vurgu) / Arka Plan (Koyu)',
+    labelEn: 'Order Shipped (Accent) / BG (Dark)',
+    theme: 'dark',
+    foregroundHex: '#b8d2fa',
+    backgroundHex: '#121e33',
+    usage: '--tz-order-shipped-text on --tz-order-shipped-bg',
+  },
+  {
+    id: 'dark-order-refunded',
+    labelTr: 'Sipariş İade (Nötr) / Arka Plan (Koyu)',
+    labelEn: 'Order Refunded (Neutral) / BG (Dark)',
+    theme: 'dark',
+    foregroundHex: '#dce1ea',
+    backgroundHex: '#1c2026',
+    usage: '--tz-order-refunded-text on --tz-order-refunded-bg',
   },
 ];
 
