@@ -30,4 +30,6 @@ Bu depoda `.husky/pre-push` kancası yapılandırılmıştır. Uzak depoya (`rem
 - [RAPOR-01b · Tasarım sistemi düzeltmeleri](docs/reports/RAPOR-01b.md)
 - [RAPOR-01c · CI düzeltmesi](docs/reports/RAPOR-01c.md)
 - [RAPOR-01d · Tasarım inceleme düzeltmeleri](docs/reports/RAPOR-01d.md)
+- [RAPOR-02 · API sözleşmeleri (contracts) ve gerçekçi sahte veri (mocks)](docs/reports/RAPOR-02.md)
+
 - [RAPOR-01d · Tasarım inceleme düzeltmeleri](docs/reports/RAPOR-01d.md)
