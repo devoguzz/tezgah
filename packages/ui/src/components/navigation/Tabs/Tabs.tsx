@@ -56,7 +56,7 @@ export function Tabs({
           >
             <span>{tab.label}</span>
             {tab.badgeCount !== undefined && (
-              <span className="px-[var(--tz-space-1)] py-[var(--tz-space-0-5)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface-subtle)] border border-[var(--tz-border-subtle)] tz-text-xs font-[var(--tz-font-mono)] tz-tabular-nums">
+              <span className="px-[var(--tz-space-1)] py-[var(--tz-space-0-5)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface-subtle)] border border-[var(--tz-border-subtle)] tz-text-xs font-mono tz-tabular-nums">
                 {tab.badgeCount}
               </span>
             )}

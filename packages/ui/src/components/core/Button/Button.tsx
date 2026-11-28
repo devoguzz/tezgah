@@ -18,7 +18,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const BUTTON_VARIANT_STYLES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--tz-accent-9)] text-[var(--tz-text-on-accent)] border border-[var(--tz-accent-9)] hover:bg-[var(--tz-accent-10)] active:bg-[var(--tz-accent-11)]',
+    'bg-[var(--tz-accent-9)] text-[var(--tz-text-on-accent)] border border-[var(--tz-accent-9)] hover:opacity-95 active:opacity-90',
   secondary:
     'bg-[var(--tz-bg-surface)] text-[var(--tz-text-primary)] border border-[var(--tz-border-strong)] hover:bg-[var(--tz-bg-surface-hover)] active:bg-[var(--tz-bg-surface-active)]',
   tertiary:

@@ -36,7 +36,7 @@ export function ProgressBar({
           {label}
         </span>
         {showValue && (
-          <span className="font-[var(--tz-font-mono)] tz-tabular-nums text-[var(--tz-text-secondary)]">
+          <span className="font-mono tz-tabular-nums text-[var(--tz-text-secondary)]">
             %{percentage}
           </span>
         )}

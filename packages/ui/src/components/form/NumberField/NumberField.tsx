@@ -66,7 +66,7 @@ export function NumberField({
           )}
         >
           {currency && (
-            <span className="px-[var(--tz-space-3)] tz-text-xs font-[var(--tz-font-mono)] font-[var(--tz-weight-semibold)] text-[var(--tz-text-secondary)] border-r border-[var(--tz-border-subtle)]">
+            <span className="px-[var(--tz-space-3)] tz-text-xs font-mono font-[var(--tz-weight-semibold)] text-[var(--tz-text-secondary)] border-r border-[var(--tz-border-subtle)]">
               {currency}
             </span>
           )}
@@ -78,7 +78,7 @@ export function NumberField({
             step={step}
             disabled={disabled}
             onChange={(e) => updateValue(Number(e.target.value))}
-            className="w-full px-[var(--tz-space-3)] py-[var(--tz-space-2)] tz-text-sm font-[var(--tz-font-mono)] tz-tabular-nums text-[var(--tz-text-primary)] bg-transparent focus:outline-none"
+            className="w-full px-[var(--tz-space-3)] py-[var(--tz-space-2)] tz-text-sm font-mono tz-tabular-nums text-[var(--tz-text-primary)] bg-transparent focus:outline-none"
             {...controlProps}
           />
           <div className="flex items-center border-l border-[var(--tz-border-subtle)]">

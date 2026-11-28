@@ -5,6 +5,7 @@ import { cn } from '../../../utils/intl';
 export interface BreadcrumbItem {
   label: string;
   href?: string;
+  onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
   current?: boolean;
 }
 
@@ -43,6 +44,7 @@ export function Breadcrumbs({
               ) : (
                 <a
                   href={item.href}
+                  onClick={item.onClick}
                   className="hover:text-[var(--tz-text-primary)] hover:underline rounded-[var(--tz-radius-sm)] focus-visible:outline-2 focus-visible:outline-[var(--tz-border-focus)]"
                 >
                   {item.label}

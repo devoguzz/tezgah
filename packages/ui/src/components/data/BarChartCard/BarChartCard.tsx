@@ -18,7 +18,7 @@ export function BarChartCard({
   width = '100%',
 }: TokenChartProps): React.JSX.Element {
   return (
-    <div className="p-[var(--tz-space-4)] rounded-[var(--tz-radius-default)] border border-[var(--tz-border-default)] bg-[var(--tz-bg-surface)]">
+    <div className="min-w-0 overflow-hidden p-[var(--tz-space-4)] rounded-[var(--tz-radius-default)] border border-[var(--tz-border-default)] bg-[var(--tz-bg-surface)]">
       <div className="mb-[var(--tz-space-4)]">
         <h2 className="tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)]">
           {title}
@@ -29,14 +29,30 @@ export function BarChartCard({
         <ResponsiveContainer
           width={width}
           height={height}
-          minWidth={240}
+          minWidth={0}
           minHeight={160}
           initialDimension={{ width: typeof width === 'number' ? width : 560, height }}
         >
-          <RechartsBarChart data={data}>
+          <RechartsBarChart data={data} margin={{ top: 8, right: 12, left: 12, bottom: 12 }}>
             <CartesianGrid stroke="var(--tz-border-subtle)" strokeDasharray="3 3" />
-            <XAxis dataKey="label" stroke="var(--tz-text-muted)" fontSize={12} tickLine={false} />
-            <YAxis stroke="var(--tz-text-muted)" fontSize={12} tickLine={false} />
+            <XAxis
+              dataKey="label"
+              stroke="var(--tz-text-muted)"
+              fontSize={10}
+              interval={0}
+              angle={-25}
+              textAnchor="end"
+              height={56}
+              tickLine={false}
+              axisLine={{ stroke: 'var(--tz-border-subtle)' }}
+            />
+            <YAxis
+              stroke="var(--tz-text-muted)"
+              fontSize={11}
+              width={36}
+              tickLine={false}
+              axisLine={false}
+            />
             <RechartsTooltip
               contentStyle={{
                 backgroundColor: 'var(--tz-bg-surface-elevated)',
@@ -44,6 +60,8 @@ export function BarChartCard({
                 color: 'var(--tz-text-primary)',
                 borderRadius: 'var(--tz-radius-default)',
               }}
+              itemStyle={{ color: 'var(--tz-text-primary)' }}
+              labelStyle={{ color: 'var(--tz-text-secondary)' }}
             />
             <Bar dataKey="value" fill="var(--tz-accent-8)" radius={[4, 4, 0, 0]} />
           </RechartsBarChart>

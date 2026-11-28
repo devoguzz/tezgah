@@ -51,7 +51,7 @@ export function DatePicker({
             value={currentDate}
             disabled={disabled}
             onChange={(e) => handleDateChange(e.target.value)}
-            className="w-full px-[var(--tz-space-3)] py-[var(--tz-space-2)] tz-text-sm font-[var(--tz-font-mono)] text-[var(--tz-text-primary)] bg-transparent focus:outline-none"
+            className="w-full px-[var(--tz-space-3)] py-[var(--tz-space-2)] tz-text-sm font-mono text-[var(--tz-text-primary)] bg-transparent focus:outline-none"
             {...controlProps}
           />
         </div>

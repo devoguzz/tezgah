@@ -76,10 +76,10 @@ function ColorsAndContrastFoundation(): React.JSX.Element {
                 className="h-12 w-full border-b border-[var(--tz-border-subtle)]"
               />
               <div className="p-[var(--tz-space-2)] flex flex-col">
-                <span className="tz-text-xs font-[var(--tz-weight-semibold)] font-[var(--tz-font-mono)]">
+                <span className="tz-text-xs font-[var(--tz-weight-semibold)] font-mono">
                   N-{step}
                 </span>
-                <span className="tz-text-xs text-[var(--tz-text-muted)] font-[var(--tz-font-mono)]">
+                <span className="tz-text-xs text-[var(--tz-text-muted)] font-mono">
                   {NEUTRAL_SCALE_LIGHT[step]} / {NEUTRAL_SCALE_DARK[step]}
                 </span>
               </div>
@@ -98,10 +98,10 @@ function ColorsAndContrastFoundation(): React.JSX.Element {
                 className="h-12 w-full border-b border-[var(--tz-border-subtle)]"
               />
               <div className="p-[var(--tz-space-2)] flex flex-col">
-                <span className="tz-text-xs font-[var(--tz-weight-semibold)] font-[var(--tz-font-mono)]">
+                <span className="tz-text-xs font-[var(--tz-weight-semibold)] font-mono">
                   A-{step}
                 </span>
-                <span className="tz-text-xs text-[var(--tz-text-muted)] font-[var(--tz-font-mono)]">
+                <span className="tz-text-xs text-[var(--tz-text-muted)] font-mono">
                   {ACCENT_SCALE_LIGHT[step]} / {ACCENT_SCALE_DARK[step]}
                 </span>
               </div>
@@ -138,10 +138,8 @@ function ColorsAndContrastFoundation(): React.JSX.Element {
                     <td className="p-[var(--tz-space-3)] font-[var(--tz-weight-medium)]">
                       {isTr ? pair.labelTr : pair.labelEn}
                     </td>
-                    <td className="p-[var(--tz-space-3)] font-[var(--tz-font-mono)] tz-text-xs">
-                      {pair.theme}
-                    </td>
-                    <td className="p-[var(--tz-space-3)] font-[var(--tz-font-mono)] tz-text-xs">
+                    <td className="p-[var(--tz-space-3)] font-mono tz-text-xs">{pair.theme}</td>
+                    <td className="p-[var(--tz-space-3)] font-mono tz-text-xs">
                       {pair.foregroundHex} / {pair.backgroundHex}
                     </td>
                     <td className="p-[var(--tz-space-3)]">
@@ -155,7 +153,7 @@ function ColorsAndContrastFoundation(): React.JSX.Element {
                         Tezgah AA Test
                       </span>
                     </td>
-                    <td className="p-[var(--tz-space-3)] font-[var(--tz-font-mono)] font-[var(--tz-weight-semibold)] text-[var(--tz-success-text)]">
+                    <td className="p-[var(--tz-space-3)] font-mono font-[var(--tz-weight-semibold)] text-[var(--tz-success-text)]">
                       {ratio}:1 (AA Pass)
                     </td>
                   </tr>
@@ -205,7 +203,7 @@ function ColorsAndContrastFoundation(): React.JSX.Element {
                       {isTr ? preset.nameTr : preset.nameEn}
                     </span>
                   </div>
-                  <span className="tz-text-xs font-[var(--tz-font-mono)] text-[var(--tz-text-muted)]">
+                  <span className="tz-text-xs font-mono text-[var(--tz-text-muted)]">
                     L: {lightRatio}:1 · D: {darkRatio}:1
                   </span>
                 </div>
@@ -296,7 +294,7 @@ function TypographySpacingAndTokensFoundation(): React.JSX.Element {
               key={t.token}
               className="p-[var(--tz-space-4)] flex flex-col sm:flex-row sm:items-baseline justify-start gap-[var(--tz-space-4)] text-left"
             >
-              <span className="font-[var(--tz-font-mono)] tz-text-xs text-[var(--tz-text-muted)] w-44 shrink-0 text-left">
+              <span className="font-mono tz-text-xs text-[var(--tz-text-muted)] w-44 shrink-0 text-left">
                 {t.token} ({t.px}px / {t.lineHeightPx}px)
               </span>
               <span
@@ -316,7 +314,7 @@ function TypographySpacingAndTokensFoundation(): React.JSX.Element {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-[var(--tz-space-4)]">
           <div className="p-[var(--tz-space-4)] border border-[var(--tz-border-default)] rounded-[var(--tz-radius-default)] bg-[var(--tz-bg-surface)]">
-            <span className="tz-text-xs text-[var(--tz-text-muted)] font-[var(--tz-font-mono)]">
+            <span className="tz-text-xs text-[var(--tz-text-muted)] font-mono">
               IBM Plex Sans (400 / 500 / 600)
             </span>
             <p className="tz-text-base mt-[var(--tz-space-2)]">
@@ -324,15 +322,15 @@ function TypographySpacingAndTokensFoundation(): React.JSX.Element {
             </p>
           </div>
           <div className="p-[var(--tz-space-4)] border border-[var(--tz-border-default)] rounded-[var(--tz-radius-default)] bg-[var(--tz-bg-surface)]">
-            <span className="tz-text-xs text-[var(--tz-text-muted)] font-[var(--tz-font-mono)]">
+            <span className="tz-text-xs text-[var(--tz-text-muted)] font-mono">
               IBM Plex Mono (tabular-nums)
             </span>
-            <p className="tz-text-base font-[var(--tz-font-mono)] tz-tabular-nums mt-[var(--tz-space-2)]">
+            <p className="tz-text-base font-mono tz-tabular-nums mt-[var(--tz-space-2)]">
               TR48 0006 2000 4120 0006 2948 11 · ₺128.490,00
             </p>
           </div>
           <div className="p-[var(--tz-space-4)] border border-[var(--tz-border-default)] rounded-[var(--tz-radius-default)] bg-[var(--tz-bg-surface)]">
-            <span className="tz-text-xs text-[var(--tz-text-muted)] font-[var(--tz-font-mono)]">
+            <span className="tz-text-xs text-[var(--tz-text-muted)] font-mono">
               Fraunces Variable (Storefront Başlık)
             </span>
             <p
@@ -353,7 +351,7 @@ function TypographySpacingAndTokensFoundation(): React.JSX.Element {
         <div className="p-[var(--tz-space-4)] border border-[var(--tz-border-default)] rounded-[var(--tz-radius-default)] bg-[var(--tz-bg-surface)] flex flex-col gap-[var(--tz-space-2)]">
           {SPACING_SCALE.map((s) => (
             <div key={s.token} className="flex items-center gap-[var(--tz-space-4)]">
-              <span className="w-28 font-[var(--tz-font-mono)] tz-text-xs text-[var(--tz-text-secondary)]">
+              <span className="w-28 font-mono tz-text-xs text-[var(--tz-text-secondary)]">
                 space-{s.token} ({s.px}px)
               </span>
               <div
@@ -376,7 +374,7 @@ function TypographySpacingAndTokensFoundation(): React.JSX.Element {
               <div
                 key={r.token}
                 style={{ borderRadius: `${r.px}px` }}
-                className="px-[var(--tz-space-3)] py-[var(--tz-space-2)] border border-[var(--tz-border-strong)] bg-[var(--tz-bg-surface-subtle)] tz-text-xs font-[var(--tz-font-mono)]"
+                className="px-[var(--tz-space-3)] py-[var(--tz-space-2)] border border-[var(--tz-border-strong)] bg-[var(--tz-bg-surface-subtle)] tz-text-xs font-mono"
               >
                 {r.token} ({r.px === 9999 ? 'pill' : `${r.px}px`})
               </div>
@@ -395,7 +393,7 @@ function TypographySpacingAndTokensFoundation(): React.JSX.Element {
                 style={{ boxShadow: `var(${sh.cssVar})` }}
                 className="p-[var(--tz-space-3)] rounded-[var(--tz-radius-default)] border border-[var(--tz-border-default)] bg-[var(--tz-bg-surface-elevated)] flex items-center justify-between"
               >
-                <span className="tz-text-xs font-[var(--tz-font-mono)] font-[var(--tz-weight-semibold)]">
+                <span className="tz-text-xs font-mono font-[var(--tz-weight-semibold)]">
                   {sh.token}
                 </span>
                 <span className="tz-text-xs text-[var(--tz-text-secondary)]">
@@ -414,7 +412,7 @@ function TypographySpacingAndTokensFoundation(): React.JSX.Element {
             {MOTION_SCALE.map((m) => (
               <span
                 key={m.token}
-                className="px-[var(--tz-space-2)] py-[var(--tz-space-1)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface-subtle)] border border-[var(--tz-border-subtle)] tz-text-xs font-[var(--tz-font-mono)]"
+                className="px-[var(--tz-space-2)] py-[var(--tz-space-1)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface-subtle)] border border-[var(--tz-border-subtle)] tz-text-xs font-mono"
               >
                 {m.token}: {m.ms}ms
               </span>

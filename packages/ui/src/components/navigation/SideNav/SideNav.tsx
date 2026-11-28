@@ -50,7 +50,7 @@ export function SideNav({
       aria-label="Ana menü"
       className={cn(
         'flex flex-col justify-between border-r border-[var(--tz-border-default)] bg-[var(--tz-bg-surface)]',
-        'transition-all duration-[var(--tz-duration-normal)] ease-[var(--tz-ease-out)] shrink-0',
+        'transition-[width] duration-[var(--tz-duration-normal)] ease-[var(--tz-ease-out)] shrink-0',
         isCollapsed ? 'w-16' : 'w-60',
         className,
       )}
@@ -113,7 +113,7 @@ export function SideNav({
                 {!isCollapsed && <span className="truncate">{item.label}</span>}
               </span>
               {!isCollapsed && item.badge !== undefined && (
-                <span className="px-[var(--tz-space-1)] py-[var(--tz-space-0-5)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface-subtle)] border border-[var(--tz-border-subtle)] tz-text-xs font-[var(--tz-font-mono)] tz-tabular-nums">
+                <span className="px-[var(--tz-space-1)] py-[var(--tz-space-0-5)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface-subtle)] border border-[var(--tz-border-subtle)] tz-text-xs font-mono tz-tabular-nums">
                   {item.badge}
                 </span>
               )}
