@@ -10,6 +10,8 @@ describe('LineChartCard', () => {
       <LineChartCard
         title="Haftalık Sipariş Trendi"
         subtitle="Son 7 gün"
+        width={560}
+        height={240}
         data={[
           { label: 'Pzt', value: 12 },
           { label: 'Sal', value: 19 },

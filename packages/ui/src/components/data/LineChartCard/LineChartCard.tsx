@@ -19,6 +19,7 @@ export interface TokenChartProps {
   subtitle?: string;
   data: ChartPoint[];
   height?: number;
+  width?: number | `${number}%`;
 }
 
 export function LineChartCard({
@@ -26,6 +27,7 @@ export function LineChartCard({
   subtitle,
   data,
   height = 240,
+  width = '100%',
 }: TokenChartProps): React.JSX.Element {
   return (
     <div className="p-[var(--tz-space-4)] rounded-[var(--tz-radius-default)] border border-[var(--tz-border-default)] bg-[var(--tz-bg-surface)]">
@@ -36,7 +38,13 @@ export function LineChartCard({
         {subtitle && <p className="tz-text-xs text-[var(--tz-text-secondary)]">{subtitle}</p>}
       </div>
       <div style={{ width: '100%', height }} aria-label={title} role="img">
-        <ResponsiveContainer width="100%" height="100%" minWidth={240} minHeight={160}>
+        <ResponsiveContainer
+          width={width}
+          height={height}
+          minWidth={240}
+          minHeight={160}
+          initialDimension={{ width: typeof width === 'number' ? width : 560, height }}
+        >
           <RechartsLineChart data={data}>
             <CartesianGrid stroke="var(--tz-border-subtle)" strokeDasharray="3 3" />
             <XAxis dataKey="label" stroke="var(--tz-text-muted)" fontSize={12} tickLine={false} />

@@ -59,6 +59,7 @@ Avrupa'daki gerçekçi küçük işletmelere uygun olsun.
    numarası) ve README'deki "Raporlar" listesine ekle.
 5. Kalite kapılarını raporlamadan önce bütün build çıktılarını sil ve CI'daki adım
    sırasıyla (install → lint → typecheck → test → build) temiz ortamda çalıştır.
+   Raporu yazmadan önce `git status` temiz olmalı; çıktısını rapora ekle.
 
 # RAPOR ŞABLONU (Türkçe, A'dan Z'ye, eksiksiz)
 

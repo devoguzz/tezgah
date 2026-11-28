@@ -10,6 +10,8 @@ describe('BarChartCard', () => {
       <BarChartCard
         title="Kategori Satış Dağılımı"
         subtitle="Kasım 2026"
+        width={560}
+        height={240}
         data={[
           { label: 'Zeytinyağı', value: 84 },
           { label: 'Sabun', value: 36 },

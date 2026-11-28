@@ -16,6 +16,7 @@ export default tseslint.config(
       '**/test-results/**',
       '**/*.config.js',
       '**/*.config.mjs',
+      '**/*.config.mts',
       '**/*.config.ts',
       '**/scripts/*.mjs',
       '**/next-env.d.ts',
