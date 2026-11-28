@@ -321,6 +321,7 @@ Windows (Git Bash veya PowerShell) üzerinde adım adım doğrulama:
 ## 17. Commit Listesi (`git log --oneline main..HEAD`)
 
 ```text
+52fe254 docs(report): add RAPOR-02 and update README report index
 33af7dd docs(adr): add ADRs 0001-0005 for money, cursor pagination, problem details, ULIDs, and order state machine
 68ec535 feat(mocks): implement deterministic 3-tenant seed generator, in-memory store, and MSW handlers
 df0c5ff feat(contracts): define branded ULIDs, integer Money, domain schemas, API catalog, and OpenAPI 3.1
