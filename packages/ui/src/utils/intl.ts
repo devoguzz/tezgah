@@ -31,6 +31,24 @@ export function formatNumber(
   return new Intl.NumberFormat(LOCALE_MAP[locale], options).format(value);
 }
 
+/**
+ * Formats a percentage value (e.g. 14.8 -> "+%14,8" in tr, "+14.8%" in en)
+ * using Intl.NumberFormat with style: 'percent' according to the active locale.
+ */
+export function formatPercent(
+  percentValue: number,
+  locale: SupportedLocale = 'tr',
+  options?: Intl.NumberFormatOptions,
+): string {
+  return new Intl.NumberFormat(LOCALE_MAP[locale], {
+    style: 'percent',
+    signDisplay: 'exceptZero',
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    ...options,
+  }).format(percentValue / 100);
+}
+
 export function formatDate(
   date: Date | string | number,
   locale: SupportedLocale = 'tr',
