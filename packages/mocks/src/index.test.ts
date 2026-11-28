@@ -1,8 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
+  AdminOrderDetailSchema,
+  AuthSessionSchema,
+  BulkOrderTransitionResponseSchema,
   CartSchema,
   CustomerSchema,
   DashboardSummarySchema,
+  DemoAccountsResponseSchema,
   InventoryLevelSchema,
   OrderSchema,
   PaymentSchema,
@@ -11,11 +15,24 @@ import {
   RefundSchema,
   TenantSchema,
 } from '@tezgah/contracts';
-import { generateDeterministicSeed, mockStore, server } from './index';
+import {
+  DEMO_DEFAULT_PASSWORD,
+  SESSION_COOKIE_NAME,
+  generateDeterministicSeed,
+  mockStore,
+  server,
+} from './index';
 
 const BASE = 'https://api.tezgah.app';
 
-describe('@tezgah/mocks (Deterministic Seed & MSW Node Server)', () => {
+function sessionCookieHeader(token: string): Record<string, string> {
+  return {
+    Cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Content-Type': 'application/json',
+  };
+}
+
+describe('@tezgah/mocks (Focused Business Rule & Session Isolation Tests)', () => {
   beforeAll(() => {
     server.listen();
   });
@@ -29,212 +46,514 @@ describe('@tezgah/mocks (Deterministic Seed & MSW Node Server)', () => {
     server.close();
   });
 
-  it('produces 100% deterministic data across runs with 3 tenants, 40-60 products, 250-400 customers, 1500+ orders, and harvest seasonality', () => {
-    const runA = generateDeterministicSeed(20261128);
-    const runB = generateDeterministicSeed(20261128);
-
-    expect(runA.tenants.map((t) => t.id)).toEqual(runB.tenants.map((t) => t.id));
-    expect(runA.orders[0]?.id).toBe(runB.orders[0]?.id);
-    expect(runA.tenants).toHaveLength(3);
-
-    for (const stat of runA.stats) {
-      expect(stat.productsCount).toBeGreaterThanOrEqual(40);
-      expect(stat.productsCount).toBeLessThanOrEqual(60);
-      expect(stat.customersCount).toBeGreaterThanOrEqual(250);
-      expect(stat.customersCount).toBeLessThanOrEqual(400);
-      expect(stat.ordersCount).toBeGreaterThanOrEqual(1500);
-    }
-
-    // Verify Ayvalık harvest seasonality (Nov-Jan has >45% of annual orders)
-    const ayvalikTenant = runA.tenants[0];
-    if (!ayvalikTenant) throw new Error('Expected Ayvalık tenant');
-    const ayvalikOrders = runA.orders.filter((o) => o.tenantId === ayvalikTenant.id);
-    const harvestSeasonOrders = ayvalikOrders.filter((o) => {
-      const month = new Date(o.createdAt).getUTCMonth(); // 10=Nov, 11=Dec, 0=Jan
-      return month === 10 || month === 11 || month === 0;
+  describe('1. Deterministic Seed Generator', () => {
+    it('generates identical IDs and records across invocations with seed 20261128', () => {
+      const runA = generateDeterministicSeed(20261128);
+      const runB = generateDeterministicSeed(20261128);
+      expect(runA.tenants.map((t) => t.id)).toEqual(runB.tenants.map((t) => t.id));
+      expect(runA.orders[0]?.id).toBe(runB.orders[0]?.id);
     });
-    expect(harvestSeasonOrders.length / ayvalikOrders.length).toBeGreaterThan(0.45);
+
+    it('creates 3 tenants with 40-60 products, 250-400 customers, and 1500+ orders each', () => {
+      const snap = generateDeterministicSeed(20261128);
+      expect(snap.tenants).toHaveLength(3);
+      for (const stat of snap.stats) {
+        expect(stat.productsCount).toBeGreaterThanOrEqual(40);
+        expect(stat.productsCount).toBeLessThanOrEqual(60);
+        expect(stat.customersCount).toBeGreaterThanOrEqual(250);
+        expect(stat.customersCount).toBeLessThanOrEqual(400);
+        expect(stat.ordersCount).toBeGreaterThanOrEqual(1500);
+      }
+    });
+
+    it('models Nov-Jan olive harvest seasonality (>45% of annual orders) for Ayvalık tenant', () => {
+      const snap = generateDeterministicSeed(20261128);
+      const ayvalik = snap.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const ayvalikOrders = snap.orders.filter((o) => o.tenantId === ayvalik.id);
+      const harvestOrders = ayvalikOrders.filter((o) => {
+        const m = new Date(o.createdAt).getUTCMonth();
+        return m === 10 || m === 11 || m === 0;
+      });
+      expect(harvestOrders.length / ayvalikOrders.length).toBeGreaterThan(0.45);
+    });
   });
 
-  it('paginates orders with cursor without skipping or duplicating any record', async () => {
-    const ayvalik = mockStore.db.tenants[0];
-    if (!ayvalik) throw new Error('Expected Ayvalık tenant');
-    const expectedFirst75 = mockStore.db.orders
-      .filter((o) => o.tenantId === ayvalik.id)
-      .slice(0, 75)
-      .map((o) => o.id);
+  describe('2. Session Cookie Authentication & Tenant Switching (ADR 0006)', () => {
+    it('lists demo accounts for all 3 tenants and roles', async () => {
+      const res = await fetch(`${BASE}/api/auth/demo-accounts`);
+      expect(res.status).toBe(200);
+      const body = DemoAccountsResponseSchema.parse(await res.json());
+      expect(body.items.length).toBeGreaterThanOrEqual(9);
+    });
 
-    const collectedIds: string[] = [];
-    let cursor: string | null = null;
+    it('logs in with valid credentials, returns Set-Cookie tezgah_session, and resolves active session', async () => {
+      const loginRes = await fetch(`${BASE}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'sinan@ayvalikzeytinevi.com.tr',
+          password: DEMO_DEFAULT_PASSWORD,
+        }),
+      });
+      expect(loginRes.status).toBe(200);
+      expect(loginRes.headers.get('set-cookie')).toContain(`${SESSION_COOKIE_NAME}=`);
+      const session = AuthSessionSchema.parse(await loginRes.json());
+      expect(session.activeTenant.slug).toBe('ayvalik-zeytin-evi');
+      expect(session.role).toBe('owner');
 
-    for (let pageIdx = 0; pageIdx < 3; pageIdx += 1) {
-      const qs = new URLSearchParams({ limit: '25' });
-      if (cursor) qs.set('cursor', cursor);
+      const sessionRes = await fetch(`${BASE}/api/auth/session`);
+      expect(sessionRes.status).toBe(200);
+      expect(AuthSessionSchema.parse(await sessionRes.json()).user.email).toBe(
+        'sinan@ayvalikzeytinevi.com.tr',
+      );
+    });
 
-      const res = await fetch(`${BASE}/api/admin/orders?${qs.toString()}`, {
+    it('rejects login with invalid credentials (401) or malformed email (422)', async () => {
+      const badPassRes = await fetch(`${BASE}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'sinan@ayvalikzeytinevi.com.tr',
+          password: 'WrongPassword!',
+        }),
+      });
+      expect(badPassRes.status).toBe(401);
+
+      const badShapeRes = await fetch(`${BASE}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'not-an-email', password: '12' }),
+      });
+      expect(badShapeRes.status).toBe(422);
+    });
+
+    it('rejects unauthenticated requests to /api/auth/session, /api/auth/switch-tenant, and /api/admin/* with 401', async () => {
+      expect((await fetch(`${BASE}/api/auth/session`)).status).toBe(401);
+      expect(
+        (
+          await fetch(`${BASE}/api/auth/switch-tenant`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+          })
+        ).status,
+      ).toBe(401);
+      expect((await fetch(`${BASE}/api/admin/dashboard`)).status).toBe(401);
+    });
+
+    it('never trusts client X-Tenant-Id header when no valid session cookie exists', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const res = await fetch(`${BASE}/api/admin/orders`, {
         headers: { 'X-Tenant-Id': ayvalik.id },
       });
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as {
-        items: Array<{ id: string }>;
-        nextCursor: string | null;
-        hasMore: boolean;
-      };
-      expect(body.items).toHaveLength(25);
-      expect(body.hasMore).toBe(true);
-      collectedIds.push(...body.items.map((i) => i.id));
-      cursor = body.nextCursor;
-    }
+      expect(res.status).toBe(401);
+    });
 
-    expect(new Set(collectedIds).size).toBe(75);
-    expect(collectedIds).toEqual(expectedFirst75);
+    it('switches active tenant via POST /api/auth/switch-tenant when user is a member, and rejects non-member tenant with 403', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      const avanos = mockStore.db.tenants[1];
+      const berlin = mockStore.db.tenants[2];
+      if (!ayvalik || !avanos || !berlin) throw new Error('Missing tenants');
+
+      // Sinan has membership in Ayvalık, Avanos, and Berlin
+      const ownerSession = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const switchOk = await fetch(`${BASE}/api/auth/switch-tenant`, {
+        method: 'POST',
+        headers: sessionCookieHeader(ownerSession.token),
+        body: JSON.stringify({ tenantId: avanos.id }),
+      });
+      expect(switchOk.status).toBe(200);
+      const switchedSession = AuthSessionSchema.parse(await switchOk.json());
+      expect(switchedSession.activeTenant.id).toBe(avanos.id);
+
+      // Invalid payload -> 422; non-existent tenant -> 404
+      const switchInvalid = await fetch(`${BASE}/api/auth/switch-tenant`, {
+        method: 'POST',
+        headers: sessionCookieHeader(ownerSession.token),
+        body: JSON.stringify({ tenantId: 'invalid' }),
+      });
+      expect(switchInvalid.status).toBe(422);
+
+      const switchNotFound = await fetch(`${BASE}/api/auth/switch-tenant`, {
+        method: 'POST',
+        headers: sessionCookieHeader(ownerSession.token),
+        body: JSON.stringify({ tenantId: avanos.id.replace(/.$/, 'Z') }),
+      });
+      expect(switchNotFound.status).toBe(404);
+
+      // Staff user Barış only belongs to Ayvalık -> switching to Berlin returns 403
+      const staffSession = mockStore.loginAsRole(ayvalik.id, 'staff');
+      const switchForbidden = await fetch(`${BASE}/api/auth/switch-tenant`, {
+        method: 'POST',
+        headers: sessionCookieHeader(staffSession.token),
+        body: JSON.stringify({ tenantId: berlin.id }),
+      });
+      expect(switchForbidden.status).toBe(403);
+
+      // Logout invalidates session
+      const logoutRes = await fetch(`${BASE}/api/auth/logout`, {
+        method: 'POST',
+        headers: sessionCookieHeader(staffSession.token),
+      });
+      expect(logoutRes.status).toBe(200);
+      expect((await fetch(`${BASE}/api/auth/session`)).status).toBe(401);
+    });
   });
 
-  it('enforces strict tenant isolation: querying another tenant record returns 404 Problem Details', async () => {
-    const ayvalik = mockStore.db.tenants[0];
-    const berlin = mockStore.db.tenants[2];
-    if (!ayvalik || !berlin) throw new Error('Expected tenants');
+  describe('3. Strict Multi-Tenant Data Isolation', () => {
+    it('returns 404 Problem Details when querying another tenant order, product, or customer from current session', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      const berlin = mockStore.db.tenants[2];
+      if (!ayvalik || !berlin) throw new Error('Missing tenants');
 
-    const berlinOrder = mockStore.db.orders.find((o) => o.tenantId === berlin.id);
-    const berlinProduct = mockStore.db.products.find((p) => p.tenantId === berlin.id);
-    const berlinCustomer = mockStore.db.customers.find((c) => c.tenantId === berlin.id);
-    if (!berlinOrder || !berlinProduct || !berlinCustomer) {
-      throw new Error('Expected Berlin tenant records in seed data');
-    }
+      const session = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const headers = sessionCookieHeader(session.token);
 
-    // Request Berlin records using Ayvalık X-Tenant-Id
-    const orderRes = await fetch(`${BASE}/api/admin/orders/${berlinOrder.id}`, {
-      headers: { 'X-Tenant-Id': ayvalik.id },
+      const berlinOrder = mockStore.db.orders.find((o) => o.tenantId === berlin.id);
+      const berlinProduct = mockStore.db.products.find((p) => p.tenantId === berlin.id);
+      const berlinCustomer = mockStore.db.customers.find((c) => c.tenantId === berlin.id);
+      if (!berlinOrder || !berlinProduct || !berlinCustomer) {
+        throw new Error('Missing Berlin records');
+      }
+
+      const ordRes = await fetch(`${BASE}/api/admin/orders/${berlinOrder.id}`, { headers });
+      expect(ordRes.status).toBe(404);
+      expect(ProblemDetailsSchema.parse(await ordRes.json()).status).toBe(404);
+
+      const prdRes = await fetch(`${BASE}/api/admin/products/${berlinProduct.id}`, { headers });
+      expect(prdRes.status).toBe(404);
+
+      const cusRes = await fetch(`${BASE}/api/admin/customers/${berlinCustomer.id}`, { headers });
+      expect(cusRes.status).toBe(404);
     });
-    expect(orderRes.status).toBe(404);
-    expect(ProblemDetailsSchema.parse(await orderRes.json()).status).toBe(404);
-
-    const productRes = await fetch(`${BASE}/api/admin/products/${berlinProduct.id}`, {
-      headers: { 'X-Tenant-Id': ayvalik.id },
-    });
-    expect(productRes.status).toBe(404);
-
-    const customerRes = await fetch(`${BASE}/api/admin/customers/${berlinCustomer.id}`, {
-      headers: { 'X-Tenant-Id': ayvalik.id },
-    });
-    expect(customerRes.status).toBe(404);
-
-    // Missing X-Tenant-Id returns 401
-    const unauthRes = await fetch(`${BASE}/api/admin/dashboard`);
-    expect(unauthRes.status).toBe(401);
   });
 
-  it('enforces RBAC permissions (staff gets 403 on price change) and returns 422 Problem Details on invalid input', async () => {
-    const ayvalik = mockStore.db.tenants[0];
-    if (!ayvalik) throw new Error('Expected Ayvalık tenant');
-    const product = mockStore.db.products.find((p) => p.tenantId === ayvalik.id);
-    if (!product) throw new Error('Expected Ayvalık product');
-    const variant = product.variants[0];
-    if (!variant) throw new Error('Expected Ayvalık variant');
+  describe('4. Cursor Pagination & Order Filtering', () => {
+    it('paginates orders across 3 pages without skipping or duplicating any item', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const session = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const headers = sessionCookieHeader(session.token);
 
-    // 1. Staff attempts to change price -> 403 Forbidden
-    const staffRes = await fetch(
-      `${BASE}/api/admin/products/${product.id}/variants/${variant.id}/price`,
-      {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Tenant-Id': ayvalik.id,
-          'X-Actor-Role': 'staff',
-        },
-        body: JSON.stringify({ price: { amount: 79000, currency: 'TRY' } }),
-      },
-    );
-    expect(staffRes.status).toBe(403);
-    const forbiddenProblem = ProblemDetailsSchema.parse(await staffRes.json());
-    expect(forbiddenProblem.status).toBe(403);
+      const expected75 = mockStore.db.orders
+        .filter((o) => o.tenantId === ayvalik.id)
+        .slice(0, 75)
+        .map((o) => o.id);
 
-    // 2. Owner sends float price -> 422 Validation Error with field errors
-    const invalidRes = await fetch(
-      `${BASE}/api/admin/products/${product.id}/variants/${variant.id}/price`,
-      {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Tenant-Id': ayvalik.id,
-          'X-Actor-Role': 'owner',
-        },
-        body: JSON.stringify({ price: { amount: 790.55, currency: 'TRY' } }),
-      },
-    );
-    expect(invalidRes.status).toBe(422);
-    const validationProblem = ProblemDetailsSchema.parse(await invalidRes.json());
-    expect(validationProblem.errors?.[0]?.field).toContain('price.amount');
+      const collected: string[] = [];
+      let cursor: string | null = null;
+      for (let i = 0; i < 3; i += 1) {
+        const qs = new URLSearchParams({ limit: '25' });
+        if (cursor) qs.set('cursor', cursor);
+        const res = await fetch(`${BASE}/api/admin/orders?${qs.toString()}`, { headers });
+        expect(res.status).toBe(200);
+        const page = (await res.json()) as {
+          items: Array<{ id: string }>;
+          nextCursor: string | null;
+          hasMore: boolean;
+        };
+        collected.push(...page.items.map((x) => x.id));
+        cursor = page.nextCursor;
+      }
 
-    // 3. Owner sends valid integer minor units -> 200 OK
-    const validRes = await fetch(
-      `${BASE}/api/admin/products/${product.id}/variants/${variant.id}/price`,
-      {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Tenant-Id': ayvalik.id,
-          'X-Actor-Role': 'owner',
+      expect(new Set(collected).size).toBe(75);
+      expect(collected).toEqual(expected75);
+    });
+
+    it('filters orders by multiple statuses, date range, search query, and sortBy amount', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const session = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const headers = sessionCookieHeader(session.token);
+
+      const resDesc = await fetch(
+        `${BASE}/api/admin/orders?status=paid,fulfilled&dateFrom=2026-01-01&dateTo=2026-12-31&search=AYV&sortBy=amount&sortDir=desc`,
+        { headers },
+      );
+      expect(resDesc.status).toBe(200);
+      const pageDesc = (await resDesc.json()) as { items: Array<{ status: string }> };
+      expect(pageDesc.items.every((o) => o.status === 'paid' || o.status === 'fulfilled')).toBe(
+        true,
+      );
+
+      const resAsc = await fetch(`${BASE}/api/admin/orders?sortBy=amount&sortDir=asc&limit=5`, {
+        headers,
+      });
+      expect(resAsc.status).toBe(200);
+
+      const resDateAsc = await fetch(`${BASE}/api/admin/orders?sortDir=asc&limit=5`, { headers });
+      expect(resDateAsc.status).toBe(200);
+
+      const badQueryRes = await fetch(`${BASE}/api/admin/orders?limit=999`, { headers });
+      expect(badQueryRes.status).toBe(422);
+    });
+  });
+
+  describe('5. Order State Machine, Bulk Transitions & Optimistic Detail Flow', () => {
+    it('transitions order state when valid, records audit event, and rejects invalid transition with 409', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const session = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const headers = sessionCookieHeader(session.token);
+
+      const paidOrder = mockStore.db.orders.find(
+        (o) => o.tenantId === ayvalik.id && o.status === 'paid',
+      );
+      if (!paidOrder) throw new Error('Missing paid order');
+
+      const okRes = await fetch(`${BASE}/api/admin/orders/${paidOrder.id}/transition`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ toStatus: 'fulfilled' }),
+      });
+      expect(okRes.status).toBe(200);
+      const detail = AdminOrderDetailSchema.parse(await okRes.json());
+      expect(detail.status).toBe('fulfilled');
+      expect(detail.auditEvents[0]?.action).toBe('order.status.transition');
+
+      // Invalid transition: fulfilled -> delivered directly -> 409
+      const invalidRes = await fetch(`${BASE}/api/admin/orders/${paidOrder.id}/transition`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ toStatus: 'delivered' }),
+      });
+      expect(invalidRes.status).toBe(409);
+
+      // Invalid body -> 422; unknown order -> 404
+      const badBodyRes = await fetch(`${BASE}/api/admin/orders/${paidOrder.id}/transition`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ toStatus: 'not_a_status' }),
+      });
+      expect(badBodyRes.status).toBe(422);
+
+      const notFoundRes = await fetch(
+        `${BASE}/api/admin/orders/${paidOrder.id.replace(/.$/, 'Z')}/transition`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ toStatus: 'shipped' }),
         },
+      );
+      expect(notFoundRes.status).toBe(404);
+    });
+
+    it('processes valid orders and reports skipped orders during bulk status transition', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const session = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const headers = sessionCookieHeader(session.token);
+
+      const paidOrder = mockStore.db.orders.find(
+        (o) => o.tenantId === ayvalik.id && o.status === 'paid',
+      );
+      const deliveredOrder = mockStore.db.orders.find(
+        (o) => o.tenantId === ayvalik.id && o.status === 'delivered',
+      );
+      if (!paidOrder || !deliveredOrder) throw new Error('Missing test orders');
+
+      const bulkRes = await fetch(`${BASE}/api/admin/orders/bulk-transition`, {
+        method: 'POST',
+        headers,
         body: JSON.stringify({
-          price: { amount: 79000, currency: 'TRY' },
-          compareAtPrice: { amount: 85000, currency: 'TRY' },
+          orderIds: [paidOrder.id, deliveredOrder.id],
+          toStatus: 'fulfilled',
         }),
-      },
-    );
-    expect(validRes.status).toBe(200);
-    const updatedProduct = ProductSchema.parse(await validRes.json());
-    expect(updatedProduct.variants[0]?.price.amount).toBe(79000);
+      });
+      expect(bulkRes.status).toBe(200);
+      const result = BulkOrderTransitionResponseSchema.parse(await bulkRes.json());
+      expect(result.processedIds).toEqual([paidOrder.id]);
+      expect(result.skipped).toHaveLength(1);
+      expect(result.skipped[0]?.orderId).toBe(deliveredOrder.id);
+
+      const invalidBulk = await fetch(`${BASE}/api/admin/orders/bulk-transition`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ orderIds: [], toStatus: 'fulfilled' }),
+      });
+      expect(invalidBulk.status).toBe(422);
+    });
   });
 
-  it('enforces stock reservation limits, expires reservations returning stock, and handles idempotent order, payment, and refund creation', async () => {
-    const ayvalik = mockStore.db.tenants[0];
-    if (!ayvalik) throw new Error('Expected Ayvalık tenant');
-    const product = mockStore.db.products.find((p) => p.tenantId === ayvalik.id);
-    if (!product) throw new Error('Expected Ayvalık product');
-    const variant = product.variants[0];
-    if (!variant) throw new Error('Expected Ayvalık variant');
-    const invBefore = mockStore.db.inventoryLevels.find((i) => i.variantId === variant.id);
-    if (!invBefore) throw new Error('Expected inventory level');
-    const initialAvailable = invBefore.available;
+  describe('6. RBAC Role Permissions (owner / admin / staff)', () => {
+    it('blocks staff from updating variant prices, cancelling orders, or issuing refunds with 403', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const product = mockStore.db.products.find((p) => p.tenantId === ayvalik.id);
+      const variant = product?.variants[0];
+      const paidOrder = mockStore.db.orders.find(
+        (o) => o.tenantId === ayvalik.id && o.status === 'paid',
+      );
+      if (!product || !variant || !paidOrder) throw new Error('Missing fixtures');
 
-    // 1. Requesting more than available stock returns 409
-    const excessiveRes = await fetch(`${BASE}/api/store/${ayvalik.slug}/cart/items`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        variantId: variant.id,
-        quantity: initialAvailable + 10,
-      }),
+      const staffSession = mockStore.loginAsRole(ayvalik.id, 'staff');
+      const staffHeaders = sessionCookieHeader(staffSession.token);
+
+      // 1. Staff cannot update variant price -> 403
+      const priceRes = await fetch(
+        `${BASE}/api/admin/products/${product.id}/variants/${variant.id}/price`,
+        {
+          method: 'PATCH',
+          headers: staffHeaders,
+          body: JSON.stringify({ price: { amount: 79000, currency: 'TRY' } }),
+        },
+      );
+      expect(priceRes.status).toBe(403);
+
+      // 2. Staff cannot cancel an order -> 403
+      const cancelRes = await fetch(`${BASE}/api/admin/orders/${paidOrder.id}/transition`, {
+        method: 'POST',
+        headers: staffHeaders,
+        body: JSON.stringify({ toStatus: 'cancelled' }),
+      });
+      expect(cancelRes.status).toBe(403);
+
+      // 3. Staff cannot issue a refund -> 403
+      const refundRes = await fetch(`${BASE}/api/admin/refunds`, {
+        method: 'POST',
+        headers: { ...staffHeaders, 'Idempotency-Key': 'idem-staff-ref-01' },
+        body: JSON.stringify({}),
+      });
+      expect(refundRes.status).toBe(403);
     });
-    expect(excessiveRes.status).toBe(409);
 
-    // 2. Reserve 3 units in a cart -> available decreases by 3
-    const cartRes1 = await fetch(`${BASE}/api/store/${ayvalik.slug}/cart/items`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        variantId: variant.id,
-        quantity: 3,
-      }),
+    it('allows owner to update variant price and validates integer minor units (422 on float)', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const product = mockStore.db.products.find((p) => p.tenantId === ayvalik.id);
+      const variant = product?.variants[0];
+      if (!product || !variant) throw new Error('Missing product');
+
+      const ownerSession = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const headers = sessionCookieHeader(ownerSession.token);
+
+      const floatRes = await fetch(
+        `${BASE}/api/admin/products/${product.id}/variants/${variant.id}/price`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ price: { amount: 790.55, currency: 'TRY' } }),
+        },
+      );
+      expect(floatRes.status).toBe(422);
+
+      const validRes = await fetch(
+        `${BASE}/api/admin/products/${product.id}/variants/${variant.id}/price`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({
+            price: { amount: 79000, currency: 'TRY' },
+            compareAtPrice: { amount: 85000, currency: 'TRY' },
+          }),
+        },
+      );
+      expect(validRes.status).toBe(200);
+      expect(ProductSchema.parse(await validRes.json()).variants[0]?.price.amount).toBe(79000);
+
+      // Unknown product / variant -> 404
+      expect(
+        (
+          await fetch(
+            `${BASE}/api/admin/products/${product.id.replace(/.$/, 'Z')}/variants/${variant.id}/price`,
+            {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({ price: { amount: 79000, currency: 'TRY' } }),
+            },
+          )
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await fetch(
+            `${BASE}/api/admin/products/${product.id}/variants/${variant.id.replace(/.$/, 'Z')}/price`,
+            {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({ price: { amount: 79000, currency: 'TRY' } }),
+            },
+          )
+        ).status,
+      ).toBe(404);
     });
-    expect(cartRes1.status).toBe(200);
-    const expiringCart = CartSchema.parse(await cartRes1.json());
-    expect(invBefore.available).toBe(initialAvailable - 3);
+  });
 
-    // 3. Advance clock by 20 minutes -> reservation expires and stock is restored
-    mockStore.advanceTimeMs(20 * 60 * 1000);
-    expect(invBefore.available).toBe(initialAvailable);
+  describe('7. Stock Reservations, TTL Expiration & Idempotency', () => {
+    it('rejects cart items exceeding available stock with 409 and restores stock when reservation TTL expires', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const product = mockStore.db.products.find((p) => p.tenantId === ayvalik.id);
+      const variant = product?.variants[0];
+      const inv = variant
+        ? mockStore.db.inventoryLevels.find((i) => i.variantId === variant.id)
+        : undefined;
+      if (!product || !variant || !inv) throw new Error('Missing inventory');
 
-    // Attempting to place an order with the expired cart returns 409
-    const expiredOrderRes = await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': 'idem-expired-order-001',
-      },
-      body: JSON.stringify({
-        cartId: expiringCart.id,
+      const initialAvailable = inv.available;
+
+      const excessiveRes = await fetch(`${BASE}/api/store/${ayvalik.slug}/cart/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ variantId: variant.id, quantity: initialAvailable + 10 }),
+      });
+      expect(excessiveRes.status).toBe(409);
+
+      const cartRes = await fetch(`${BASE}/api/store/${ayvalik.slug}/cart/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ variantId: variant.id, quantity: 3 }),
+      });
+      expect(cartRes.status).toBe(200);
+      const cart = CartSchema.parse(await cartRes.json());
+      expect(inv.available).toBe(initialAvailable - 3);
+
+      // Advance clock 20 minutes -> reservation expires and stock returns
+      mockStore.advanceTimeMs(20 * 60 * 1000);
+      expect(inv.available).toBe(initialAvailable);
+
+      const expiredOrderRes = await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'idem-exp-ord-01' },
+        body: JSON.stringify({
+          cartId: cart.id,
+          customerFullName: 'Zeynep Karahan',
+          customerEmail: 'zeynep@modaateliers.com.tr',
+          customerPhone: '+90 532 418 72 91',
+          shippingAddress: {
+            country: 'TR',
+            recipientName: 'Zeynep Karahan',
+            phone: '+90 532 418 72 91',
+            line1: 'Caferağa Mah. Moda Cad. No: 84 Daire: 5',
+            neighborhood: 'Caferağa Mahallesi',
+            district: 'Kadıköy',
+            city: 'İstanbul',
+            postalCode: '34710',
+          },
+        }),
+      });
+      expect(expiredOrderRes.status).toBe(409);
+    });
+
+    it('guarantees idempotency on order, payment, and refund creation and validates partial refund bounds', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const product = mockStore.db.products.find((p) => p.tenantId === ayvalik.id);
+      const variant = product?.variants[0];
+      if (!product || !variant) throw new Error('Missing variant');
+
+      const cartRes = await fetch(`${BASE}/api/store/${ayvalik.slug}/cart/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ variantId: variant.id, quantity: 2 }),
+      });
+      const cart = CartSchema.parse(await cartRes.json());
+      const ordersBefore = mockStore.db.orders.length;
+
+      const orderBody = {
+        cartId: cart.id,
         customerFullName: 'Zeynep Karahan',
         customerEmail: 'zeynep@modaateliers.com.tr',
         customerPhone: '+90 532 418 72 91',
@@ -248,260 +567,400 @@ describe('@tezgah/mocks (Deterministic Seed & MSW Node Server)', () => {
           city: 'İstanbul',
           postalCode: '34710',
         },
-      }),
-    });
-    expect(expiredOrderRes.status).toBe(409);
+      };
 
-    // 4. Create a fresh cart reservation and test idempotent order creation
-    const cartRes2 = await fetch(`${BASE}/api/store/${ayvalik.slug}/cart/items`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        variantId: variant.id,
-        quantity: 2,
-      }),
-    });
-    const activeCart = CartSchema.parse(await cartRes2.json());
-    const ordersCountBefore = mockStore.db.orders.length;
+      const ordA = await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'idem-ord-live-01' },
+        body: JSON.stringify(orderBody),
+      });
+      expect(ordA.status).toBe(201);
+      const createdOrd = OrderSchema.parse(await ordA.json());
+      expect(mockStore.db.orders.length).toBe(ordersBefore + 1);
 
-    const orderPayload = {
-      cartId: activeCart.id,
-      customerFullName: 'Zeynep Karahan',
-      customerEmail: 'zeynep@modaateliers.com.tr',
-      customerPhone: '+90 532 418 72 91',
-      shippingAddress: {
-        country: 'TR',
-        recipientName: 'Zeynep Karahan',
-        phone: '+90 532 418 72 91',
-        line1: 'Caferağa Mah. Moda Cad. No: 84 Daire: 5',
-        neighborhood: 'Caferağa Mahallesi',
-        district: 'Kadıköy',
-        city: 'İstanbul',
-        postalCode: '34710',
-      },
-    };
+      const ordB = await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'idem-ord-live-01' },
+        body: JSON.stringify(orderBody),
+      });
+      expect(OrderSchema.parse(await ordB.json()).id).toBe(createdOrd.id);
+      expect(mockStore.db.orders.length).toBe(ordersBefore + 1);
 
-    const orderResA = await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': 'idem-live-order-001',
-      },
-      body: JSON.stringify(orderPayload),
-    });
-    expect(orderResA.status).toBe(201);
-    const createdOrderA = OrderSchema.parse(await orderResA.json());
-    expect(mockStore.db.orders.length).toBe(ordersCountBefore + 1);
+      const payA = await fetch(`${BASE}/api/store/${ayvalik.slug}/payments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'idem-pay-live-01' },
+        body: JSON.stringify({ orderId: createdOrd.id, provider: 'iyzico' }),
+      });
+      expect(payA.status).toBe(201);
+      const payment = PaymentSchema.parse(await payA.json());
 
-    // Repeating with the exact same Idempotency-Key returns the identical order without creating a 2nd record
-    const orderResB = await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': 'idem-live-order-001',
-      },
-      body: JSON.stringify(orderPayload),
-    });
-    expect(orderResB.status).toBe(201);
-    const createdOrderB = OrderSchema.parse(await orderResB.json());
-    expect(createdOrderB.id).toBe(createdOrderA.id);
-    expect(mockStore.db.orders.length).toBe(ordersCountBefore + 1);
+      const payB = await fetch(`${BASE}/api/store/${ayvalik.slug}/payments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'idem-pay-live-01' },
+        body: JSON.stringify({ orderId: createdOrd.id, provider: 'iyzico' }),
+      });
+      expect(PaymentSchema.parse(await payB.json()).id).toBe(payment.id);
 
-    // 5. Idempotent payment initiation transitions order from pending -> paid
-    const payResA = await fetch(`${BASE}/api/store/${ayvalik.slug}/payments`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': 'idem-live-payment-001',
-      },
-      body: JSON.stringify({ orderId: createdOrderA.id, provider: 'iyzico' }),
-    });
-    expect(payResA.status).toBe(201);
-    const paymentA = PaymentSchema.parse(await payResA.json());
+      // Admin refund tests (exceeding paid amount -> 422; valid partial refund -> 201 & idempotent)
+      const ownerSession = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const adminHeaders = sessionCookieHeader(ownerSession.token);
 
-    const payResB = await fetch(`${BASE}/api/store/${ayvalik.slug}/payments`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': 'idem-live-payment-001',
-      },
-      body: JSON.stringify({ orderId: createdOrderA.id, provider: 'iyzico' }),
-    });
-    expect(PaymentSchema.parse(await payResB.json()).id).toBe(paymentA.id);
+      const excessiveRefund = await fetch(`${BASE}/api/admin/refunds`, {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Idempotency-Key': 'idem-ref-excessive' },
+        body: JSON.stringify({
+          orderId: createdOrd.id,
+          paymentId: payment.id,
+          amount: { amount: createdOrd.grandTotal.amount + 5000, currency: 'TRY' },
+          reason: 'customer_withdrawal',
+        }),
+      });
+      expect(excessiveRefund.status).toBe(422);
 
-    // 6. Idempotent refund creation transitions order from paid -> refunded
-    const refResA = await fetch(`${BASE}/api/admin/refunds`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Tenant-Id': ayvalik.id,
-        'Idempotency-Key': 'idem-live-refund-001',
-      },
-      body: JSON.stringify({
-        orderId: createdOrderA.id,
-        paymentId: paymentA.id,
-        amount: createdOrderA.grandTotal,
-        reason: 'customer_withdrawal',
-      }),
-    });
-    expect(refResA.status).toBe(201);
-    const refundA = RefundSchema.parse(await refResA.json());
+      const refA = await fetch(`${BASE}/api/admin/refunds`, {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Idempotency-Key': 'idem-ref-live-01' },
+        body: JSON.stringify({
+          orderId: createdOrd.id,
+          paymentId: payment.id,
+          amount: { amount: Math.floor(createdOrd.grandTotal.amount / 2), currency: 'TRY' },
+          reason: 'damaged_in_transit',
+        }),
+      });
+      expect(refA.status).toBe(201);
+      const refund = RefundSchema.parse(await refA.json());
 
-    const refResB = await fetch(`${BASE}/api/admin/refunds`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Tenant-Id': ayvalik.id,
-        'Idempotency-Key': 'idem-live-refund-001',
-      },
-      body: JSON.stringify({
-        orderId: createdOrderA.id,
-        paymentId: paymentA.id,
-        amount: createdOrderA.grandTotal,
-        reason: 'customer_withdrawal',
-      }),
+      const refB = await fetch(`${BASE}/api/admin/refunds`, {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Idempotency-Key': 'idem-ref-live-01' },
+        body: JSON.stringify({
+          orderId: createdOrd.id,
+          paymentId: payment.id,
+          amount: { amount: Math.floor(createdOrd.grandTotal.amount / 2), currency: 'TRY' },
+          reason: 'damaged_in_transit',
+        }),
+      });
+      expect(RefundSchema.parse(await refB.json()).id).toBe(refund.id);
     });
-    expect(RefundSchema.parse(await refResB.json()).id).toBe(refundA.id);
   });
 
-  it('supports remaining admin, storefront, order transition, and scenario injection endpoints (?__scenario=slow|error|empty)', async () => {
-    const ayvalik = mockStore.db.tenants[0];
-    if (!ayvalik) throw new Error('Expected Ayvalık tenant');
-    const headers = { 'X-Tenant-Id': ayvalik.id, 'Content-Type': 'application/json' };
+  describe('8. Dashboard Periods, Admin Endpoints, Storefront & Scenario Injection', () => {
+    it('serves dashboard periods (7d, 30d, 90d, 12m), inventory, customers, settings, audit, storefront, and ?__scenario', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const session = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const headers = sessionCookieHeader(session.token);
 
-    // Health check
-    const healthRes = await fetch(`${BASE}/api/health`);
-    expect(healthRes.status).toBe(200);
+      expect((await fetch(`${BASE}/api/health`)).status).toBe(200);
 
-    // Dashboard summary
-    const dashRes = await fetch(`${BASE}/api/admin/dashboard`, { headers });
-    expect(dashRes.status).toBe(200);
-    expect(DashboardSummarySchema.parse(await dashRes.json()).tenantId).toBe(ayvalik.id);
+      for (const period of ['7d', '30d', '90d', '12m']) {
+        const dashRes = await fetch(`${BASE}/api/admin/dashboard?period=${period}`, { headers });
+        expect(dashRes.status).toBe(200);
+        const summary = DashboardSummarySchema.parse(await dashRes.json());
+        expect(summary.period).toBe(period);
+        expect(summary.revenueSeries).toHaveLength(7);
+      }
 
-    // Scenario injection: error (500) & empty & slow
-    const errScenRes = await fetch(`${BASE}/api/admin/orders?__scenario=error`, { headers });
-    expect(errScenRes.status).toBe(500);
+      // Scenario injection: error, empty, slow
+      expect(
+        (await fetch(`${BASE}/api/admin/dashboard?__scenario=error`, { headers })).status,
+      ).toBe(500);
+      const emptyDash = DashboardSummarySchema.parse(
+        await (await fetch(`${BASE}/api/admin/dashboard?__scenario=empty`, { headers })).json(),
+      );
+      expect(emptyDash.recentOrders).toHaveLength(0);
 
-    const emptyScenRes = await fetch(`${BASE}/api/admin/orders?__scenario=empty`, { headers });
-    expect(((await emptyScenRes.json()) as { items: unknown[] }).items).toEqual([]);
+      expect((await fetch(`${BASE}/api/admin/orders?__scenario=empty`, { headers })).status).toBe(
+        200,
+      );
+      expect((await fetch(`${BASE}/api/admin/products?__scenario=empty`, { headers })).status).toBe(
+        200,
+      );
+      expect(
+        (await fetch(`${BASE}/api/admin/team?__scenario=slow&__delayMs=5`, { headers })).status,
+      ).toBe(200);
 
-    const slowScenRes = await fetch(`${BASE}/api/admin/team?__scenario=slow`, { headers });
-    expect(slowScenRes.status).toBe(200);
+      // Products search & detail
+      const prdList = await fetch(`${BASE}/api/admin/products?search=AYV&limit=5`, { headers });
+      expect(prdList.status).toBe(200);
+      const firstPrd = ProductSchema.parse(
+        ((await prdList.json()) as { items: unknown[] }).items[0],
+      );
+      expect((await fetch(`${BASE}/api/admin/products/${firstPrd.id}`, { headers })).status).toBe(
+        200,
+      );
 
-    // Order transition valid (pending -> paid) & invalid (paid -> delivered)
-    const pendingOrd = mockStore.db.orders.find(
-      (o) => o.tenantId === ayvalik.id && o.status === 'pending',
-    );
-    if (!pendingOrd) throw new Error('Expected pending order');
-    const transOk = await fetch(`${BASE}/api/admin/orders/${pendingOrd.id}/transition`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ toStatus: 'paid' }),
+      // Inventory list & adjust (valid + invalid below reserved + 404)
+      const invList = await fetch(`${BASE}/api/admin/inventory?limit=5`, { headers });
+      const firstInv = InventoryLevelSchema.parse(
+        ((await invList.json()) as { items: unknown[] }).items[0],
+      );
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/inventory/adjust`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              variantId: firstInv.variantId,
+              deltaOnHand: 5,
+              reason: 'Sayım fazlası',
+            }),
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/inventory/adjust`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              variantId: firstInv.variantId,
+              deltaOnHand: -99999,
+              reason: 'Aşırı düşüm testi',
+            }),
+          })
+        ).status,
+      ).toBe(422);
+
+      // Customers, payments, refunds, audit, settings
+      const custList = await fetch(`${BASE}/api/admin/customers?search=a&limit=5`, { headers });
+      const firstCust = CustomerSchema.parse(
+        ((await custList.json()) as { items: unknown[] }).items[0],
+      );
+      expect((await fetch(`${BASE}/api/admin/customers/${firstCust.id}`, { headers })).status).toBe(
+        200,
+      );
+      expect((await fetch(`${BASE}/api/admin/payments?limit=5`, { headers })).status).toBe(200);
+      expect((await fetch(`${BASE}/api/admin/refunds?limit=5`, { headers })).status).toBe(200);
+      expect(
+        (await fetch(`${BASE}/api/admin/audit?entityId=${ayvalik.id}&limit=5`, { headers })).status,
+      ).toBe(200);
+      expect((await fetch(`${BASE}/api/admin/settings`, { headers })).status).toBe(200);
+      const patchedSettings = await fetch(`${BASE}/api/admin/settings`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          name: 'Ayvalık Zeytin & Sabun Evi Koop.',
+          theme: { accent: 'forest', headingFont: 'serif' },
+        }),
+      });
+      expect(TenantSchema.parse(await patchedSettings.json()).name).toBe(
+        'Ayvalık Zeytin & Sabun Evi Koop.',
+      );
+
+      // Storefront catalog, product, order tracking & missing idempotency keys
+      expect((await fetch(`${BASE}/api/store/${ayvalik.slug}/catalog?limit=5`)).status).toBe(200);
+      expect(
+        (await fetch(`${BASE}/api/store/${ayvalik.slug}/catalog?__scenario=empty`)).status,
+      ).toBe(200);
+      expect(
+        (await fetch(`${BASE}/api/store/${ayvalik.slug}/catalog?__scenario=error`)).status,
+      ).toBe(500);
+      expect(
+        (await fetch(`${BASE}/api/store/${ayvalik.slug}/products/${firstPrd.slug}`)).status,
+      ).toBe(200);
+      const anyOrder = mockStore.db.orders.find((o) => o.tenantId === ayvalik.id);
+      if (!anyOrder) throw new Error('Expected order');
+      expect((await fetch(`${BASE}/api/store/${ayvalik.slug}/orders/${anyOrder.id}`)).status).toBe(
+        200,
+      );
+
+      // Additional validation / 404 / 409 branches in handlers.ts
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/inventory/adjust`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ variantId: 'invalid', deltaOnHand: 1, reason: 'x' }),
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/inventory/adjust`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              variantId: firstInv.variantId.replace(/.$/, 'Z'),
+              deltaOnHand: 1,
+              reason: 'Sayım',
+            }),
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/settings`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ name: 'A' }),
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/refunds`, {
+            method: 'POST',
+            headers: { ...headers, 'Idempotency-Key': 'idem-bad-ref-body' },
+            body: JSON.stringify({ orderId: 'invalid' }),
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/refunds`, {
+            method: 'POST',
+            headers: { ...headers, 'Idempotency-Key': 'idem-notfound-ref' },
+            body: JSON.stringify({
+              orderId: anyOrder.id.replace(/.$/, 'Z'),
+              paymentId: mockStore.db.payments[0]?.id,
+              amount: { amount: 1000, currency: 'TRY' },
+              reason: 'customer_withdrawal',
+            }),
+          })
+        ).status,
+      ).toBe(404);
+      const cancelledOrd = mockStore.db.orders.find(
+        (o) => o.tenantId === ayvalik.id && o.status === 'cancelled',
+      );
+      if (!cancelledOrd) throw new Error('Expected cancelled order');
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/refunds`, {
+            method: 'POST',
+            headers: { ...headers, 'Idempotency-Key': 'idem-nonrefundable-ord' },
+            body: JSON.stringify({
+              orderId: cancelledOrd.id,
+              paymentId: mockStore.db.payments[0]?.id,
+              amount: { amount: 1000, currency: 'TRY' },
+              reason: 'customer_withdrawal',
+            }),
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (
+          await fetch(`${BASE}/api/store/${ayvalik.slug}/cart/items`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ variantId: 'invalid', quantity: 0 }),
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(`${BASE}/api/store/${ayvalik.slug}/cart/items`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              variantId: firstInv.variantId.replace(/.$/, 'Z'),
+              quantity: 1,
+            }),
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Idempotency-Key': 'idem-bad-order-shape',
+            },
+            body: JSON.stringify({ cartId: 'x' }),
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Idempotency-Key': 'idem-missing-cart-01',
+            },
+            body: JSON.stringify({
+              cartId: 'crt_missing_999',
+              customerFullName: 'Zeynep Karahan',
+              customerEmail: 'zeynep@modaateliers.com.tr',
+              customerPhone: '+90 532 418 72 91',
+              shippingAddress: {
+                country: 'TR',
+                recipientName: 'Zeynep Karahan',
+                phone: '+90 532 418 72 91',
+                line1: 'Caferağa Mah. Moda Cad. No: 84 Daire: 5',
+                neighborhood: 'Caferağa Mahallesi',
+                district: 'Kadıköy',
+                city: 'İstanbul',
+                postalCode: '34710',
+              },
+            }),
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await fetch(`${BASE}/api/store/${ayvalik.slug}/payments`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Idempotency-Key': 'idem-bad-pay-shape',
+            },
+            body: JSON.stringify({ orderId: 'bad' }),
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(`${BASE}/api/store/${ayvalik.slug}/payments`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Idempotency-Key': 'idem-notfound-pay-ord',
+            },
+            body: JSON.stringify({
+              orderId: anyOrder.id.replace(/.$/, 'Z'),
+              provider: 'iyzico',
+            }),
+          })
+        ).status,
+      ).toBe(404);
+
+      expect(
+        (
+          await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await fetch(`${BASE}/api/store/${ayvalik.slug}/payments`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/refunds`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({}),
+          })
+        ).status,
+      ).toBe(400);
+      expect((await fetch(`${BASE}/api/store/unknown-slug/catalog`)).status).toBe(404);
+      expect((await fetch(`${BASE}/api/store/${ayvalik.slug}/products/unknown-prd`)).status).toBe(
+        404,
+      );
+      expect(
+        (await fetch(`${BASE}/api/store/${ayvalik.slug}/orders/${anyOrder.id.replace(/.$/, 'Z')}`))
+          .status,
+      ).toBe(404);
     });
-    expect(transOk.status).toBe(200);
-
-    const transInvalid = await fetch(`${BASE}/api/admin/orders/${pendingOrd.id}/transition`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ toStatus: 'delivered' }),
-    });
-    expect(transInvalid.status).toBe(409);
-
-    // Inventory list & adjust
-    const invListRes = await fetch(`${BASE}/api/admin/inventory?limit=5`, { headers });
-    expect(invListRes.status).toBe(200);
-    const invPage = (await invListRes.json()) as { items: unknown[] };
-    const firstInv = InventoryLevelSchema.parse(invPage.items[0]);
-
-    const adjRes = await fetch(`${BASE}/api/admin/inventory/adjust`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        variantId: firstInv.variantId,
-        deltaOnHand: 10,
-        reason: 'Yeni hasat dolum girişi',
-      }),
-    });
-    expect(adjRes.status).toBe(200);
-
-    // Customers, payments, refunds, settings, audit
-    const custListRes = await fetch(`${BASE}/api/admin/customers?limit=5&search=a`, { headers });
-    expect(custListRes.status).toBe(200);
-    const firstCust = CustomerSchema.parse(
-      ((await custListRes.json()) as { items: unknown[] }).items[0],
-    );
-    const custDetailRes = await fetch(`${BASE}/api/admin/customers/${firstCust.id}`, { headers });
-    expect(custDetailRes.status).toBe(200);
-
-    expect((await fetch(`${BASE}/api/admin/payments?limit=5`, { headers })).status).toBe(200);
-    expect((await fetch(`${BASE}/api/admin/refunds?limit=5`, { headers })).status).toBe(200);
-    expect((await fetch(`${BASE}/api/admin/audit?limit=5`, { headers })).status).toBe(200);
-
-    const settingsGet = await fetch(`${BASE}/api/admin/settings`, { headers });
-    expect(TenantSchema.parse(await settingsGet.json()).slug).toBe(ayvalik.slug);
-
-    const settingsPatch = await fetch(`${BASE}/api/admin/settings`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify({ name: 'Ayvalık Zeytin & Sabun Evi Koop.' }),
-    });
-    expect(TenantSchema.parse(await settingsPatch.json()).name).toBe(
-      'Ayvalık Zeytin & Sabun Evi Koop.',
-    );
-
-    // Storefront catalog, product detail, and order tracking
-    const catalogRes = await fetch(`${BASE}/api/store/${ayvalik.slug}/catalog?limit=5`);
-    expect(catalogRes.status).toBe(200);
-    const catalogData = (await catalogRes.json()) as {
-      products: { items: Array<{ slug: string }> };
-    };
-    const firstSlug = catalogData.products.items[0]?.slug ?? 'erken-hasat-zeytinyagi-1';
-
-    const sfProdRes = await fetch(`${BASE}/api/store/${ayvalik.slug}/products/${firstSlug}`);
-    expect(sfProdRes.status).toBe(200);
-
-    const trackRes = await fetch(`${BASE}/api/store/${ayvalik.slug}/orders/${pendingOrd.id}`);
-    expect(trackRes.status).toBe(200);
-
-    // Edge cases: missing Idempotency-Key (400), unknown storefront slug (404), filtering orders by status & search
-    const filteredOrdersRes = await fetch(
-      `${BASE}/api/admin/orders?status=paid&search=AYV&sortDir=asc&__delayMs=5`,
-      { headers },
-    );
-    expect(filteredOrdersRes.status).toBe(200);
-
-    const missingIdemOrder = await fetch(`${BASE}/api/store/${ayvalik.slug}/orders`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    expect(missingIdemOrder.status).toBe(400);
-
-    const missingIdemPayment = await fetch(`${BASE}/api/store/${ayvalik.slug}/payments`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    expect(missingIdemPayment.status).toBe(400);
-
-    const missingIdemRefund = await fetch(`${BASE}/api/admin/refunds`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({}),
-    });
-    expect(missingIdemRefund.status).toBe(400);
-
-    const unknownStoreCatalog = await fetch(`${BASE}/api/store/unknown-store-slug/catalog`);
-    expect(unknownStoreCatalog.status).toBe(404);
-
-    const unknownStoreProduct = await fetch(
-      `${BASE}/api/store/${ayvalik.slug}/products/non-existent-slug`,
-    );
-    expect(unknownStoreProduct.status).toBe(404);
-
-    const unknownStoreOrder = await fetch(
-      `${BASE}/api/store/${ayvalik.slug}/orders/${pendingOrd.id.replace(/.$/, 'Z')}`,
-    );
-    expect(unknownStoreOrder.status).toBe(404);
   });
 });
