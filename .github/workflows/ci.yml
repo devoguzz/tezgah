@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Install, Lint, Typecheck, Test, Build & Storybook Play Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Run ESLint
+        run: pnpm lint
+
+      - name: Run TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: Run unit and component tests with coverage
+        run: pnpm test && pnpm --filter @tezgah/ui test:coverage
+
+      - name: Build packages, apps, and Storybook
+        run: pnpm build
+
+      - name: Install Playwright Chromium for Storybook tests
+        run: pnpm --filter @tezgah/ui exec playwright install --with-deps chromium
+
+      - name: Run Storybook play interaction and axe accessibility tests
+        run: pnpm test:storybook
