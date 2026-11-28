@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const STATIC_DIR = path.resolve(import.meta.dirname, '../storybook-static');
-const ASSETS_01B_DIR = path.resolve(import.meta.dirname, '../../../docs/reports/assets/01b');
+const ASSETS_01D_DIR = path.resolve(import.meta.dirname, '../../../docs/reports/assets/01d');
 const CAPTURE_SCREENSHOTS = process.argv.includes('--screenshots');
 
 const MIME_TYPES = {
@@ -137,8 +137,8 @@ async function main() {
     await context.close();
 
     if (CAPTURE_SCREENSHOTS) {
-      fs.mkdirSync(ASSETS_01B_DIR, { recursive: true });
-      console.log('\n=== Capturing Preview Screenshots into docs/reports/assets/01b/ ===');
+      fs.mkdirSync(ASSETS_01D_DIR, { recursive: true });
+      console.log('\n=== Capturing Preview Screenshots into docs/reports/assets/01d/ ===');
       const previewTargets = [
         {
           id: 'preview-visual-approval-compositions--admin-dashboard-preview',
@@ -175,10 +175,24 @@ async function main() {
 
             const fileName = `${target.slug}-${theme}-${vp.label}.png`;
             await vpPage.screenshot({
-              path: path.join(ASSETS_01B_DIR, fileName),
+              path: path.join(ASSETS_01D_DIR, fileName),
               fullPage: true,
             });
-            console.log(`  Saved: docs/reports/assets/01b/${fileName}`);
+            console.log(`  Saved: docs/reports/assets/01d/${fileName}`);
+
+            // Capture Admin 390px with mobile navigation Drawer open
+            if (target.slug === 'preview-admin' && vp.label === '390') {
+              const menuBtn = vpPage.getByRole('button', { name: 'Menüyü aç' });
+              await menuBtn.click();
+              await vpPage.waitForSelector('[role="dialog"]', { timeout: 5000 });
+              const menuOpenFileName = `${target.slug}-${theme}-390-menu-open.png`;
+              await vpPage.screenshot({
+                path: path.join(ASSETS_01D_DIR, menuOpenFileName),
+                fullPage: false,
+              });
+              console.log(`  Saved: docs/reports/assets/01d/${menuOpenFileName}`);
+            }
+
             await vpContext.close();
           }
         }

@@ -13,6 +13,7 @@ import {
   ShoppingCart,
   ShieldCheck,
   Truck,
+  Menu,
 } from 'lucide-react';
 import {
   SideNav,
@@ -22,11 +23,14 @@ import {
   DataTable,
   Badge,
   Button,
+  IconButton,
+  Drawer,
   Avatar,
   Card,
   Divider,
   formatCurrency,
   type OrderStatusType,
+  type SideNavItem,
 } from '../index';
 import { StoryLocaleContext } from '../../.storybook/preview';
 
@@ -209,83 +213,72 @@ function AdminPreviewComposition(): React.JSX.Element {
   const isTr = locale === 'tr';
   const currency = isTr ? 'TRY' : 'EUR';
 
+  const navItems: SideNavItem[] = [
+    {
+      id: 'overview',
+      label: isTr ? 'Genel Bakış' : 'Overview',
+      active: true,
+      icon: (
+        <LayoutDashboard
+          className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]"
+          strokeWidth={1.5}
+        />
+      ),
+    },
+    {
+      id: 'orders',
+      label: isTr ? 'Siparişler' : 'Orders',
+      badge: 12,
+      icon: (
+        <ShoppingBag className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />
+      ),
+    },
+    {
+      id: 'products',
+      label: isTr ? 'Ürünler ve Stok' : 'Products & Stock',
+      badge: 64,
+      icon: <Package className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />,
+    },
+    {
+      id: 'customers',
+      label: isTr ? 'Müşteriler' : 'Customers',
+      icon: <Users className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />,
+    },
+    {
+      id: 'payments',
+      label: isTr ? 'Tahsilatlar' : 'Payouts',
+      icon: (
+        <CreditCard className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />
+      ),
+    },
+    {
+      id: 'analytics',
+      label: isTr ? 'Raporlar' : 'Reports',
+      icon: <BarChart3 className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />,
+    },
+    {
+      id: 'settings',
+      label: isTr ? 'Mağaza Ayarları' : 'Store Settings',
+      icon: <Settings className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />,
+    },
+  ];
+
   return (
     <div className="min-h-screen flex bg-[var(--tz-bg-canvas)] text-[var(--tz-text-primary)] -m-[var(--tz-space-6)]">
       <SideNav
         brandName="Tezgah"
         tenantSubtitle="Ayvalık Zeytin & Sabun Evi"
-        className="hidden md:flex"
-        items={[
-          {
-            id: 'overview',
-            label: isTr ? 'Genel Bakış' : 'Overview',
-            active: true,
-            icon: (
-              <LayoutDashboard
-                className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]"
-                strokeWidth={1.5}
-              />
-            ),
-          },
-          {
-            id: 'orders',
-            label: isTr ? 'Siparişler' : 'Orders',
-            badge: 12,
-            icon: (
-              <ShoppingBag
-                className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]"
-                strokeWidth={1.5}
-              />
-            ),
-          },
-          {
-            id: 'products',
-            label: isTr ? 'Ürünler ve Stok' : 'Products & Stock',
-            badge: 64,
-            icon: (
-              <Package className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />
-            ),
-          },
-          {
-            id: 'customers',
-            label: isTr ? 'Müşteriler' : 'Customers',
-            icon: (
-              <Users className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />
-            ),
-          },
-          {
-            id: 'payments',
-            label: isTr ? 'Tahsilatlar' : 'Payouts',
-            icon: (
-              <CreditCard
-                className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]"
-                strokeWidth={1.5}
-              />
-            ),
-          },
-          {
-            id: 'analytics',
-            label: isTr ? 'Raporlar' : 'Reports',
-            icon: (
-              <BarChart3
-                className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]"
-                strokeWidth={1.5}
-              />
-            ),
-          },
-          {
-            id: 'settings',
-            label: isTr ? 'Mağaza Ayarları' : 'Store Settings',
-            icon: (
-              <Settings className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />
-            ),
-          },
-        ]}
+        className="hidden lg:flex"
+        items={navItems}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar
           storeName="Ayvalık Zeytin & Sabun Evi"
+          tenantSubtitle="Tezgah Yönetim Paneli"
+          mobileNavItems={navItems}
+          mobileMenuLabel={isTr ? 'Menüyü aç' : 'Open menu'}
+          mobileDrawerTitle="Tezgah"
           searchPlaceholder={
             isTr
               ? 'Sipariş no, müşteri adı veya SKU ara...'
@@ -340,29 +333,30 @@ function AdminPreviewComposition(): React.JSX.Element {
               label={isTr ? 'Aylık Net Ciro' : 'Monthly Net Revenue'}
               value={formatCurrency(isTr ? 284650 : 8240, currency, locale)}
               changePercent={14.8}
-              changePeriodLabel={isTr ? 'geçen aya göre' : 'vs last month'}
-              sparklineData={[38, 44, 49, 47, 58, 66, 74]}
+              changeLabel={isTr ? 'geçen aya göre' : 'vs last month'}
+              locale={locale}
             />
             <StatCard
               label={isTr ? 'Tamamlanan Sipariş' : 'Completed Orders'}
               value="186"
               changePercent={9.2}
-              changePeriodLabel={isTr ? 'geçen aya göre' : 'vs last month'}
-              sparklineData={[20, 24, 22, 28, 31, 29, 36]}
+              changeLabel={isTr ? 'geçen aya göre' : 'vs last month'}
+              locale={locale}
             />
             <StatCard
               label={isTr ? 'Ortalama Sepet Tutarı' : 'Average Order Value'}
               value={formatCurrency(isTr ? 1530.38 : 44.3, currency, locale)}
               changePercent={4.6}
-              changePeriodLabel={isTr ? 'geçen aya göre' : 'vs last month'}
-              sparklineData={[40, 41, 43, 42, 46, 48, 51]}
+              changeLabel={isTr ? 'geçen aya göre' : 'vs last month'}
+              locale={locale}
             />
             <StatCard
               label={isTr ? 'Kritik Stoklu Ürün' : 'Low Stock SKUs'}
               value="4 SKU"
               changePercent={-2.1}
-              changePeriodLabel={isTr ? 'geçen haftaya göre' : 'vs last week'}
-              sparklineData={[12, 10, 9, 8, 6, 5, 4]}
+              changeLabel={isTr ? 'geçen haftaya göre' : 'vs last week'}
+              trendSentiment="negative-is-good"
+              locale={locale}
             />
           </div>
 
@@ -379,18 +373,33 @@ function AdminPreviewComposition(): React.JSX.Element {
               data={ADMIN_RECENT_ORDERS}
               enableRowSelection
               columns={[
-                { accessorKey: 'id', header: isTr ? 'Sipariş No' : 'Order ID' },
-                { accessorKey: 'customer', header: isTr ? 'Müşteri' : 'Customer' },
-                { accessorKey: 'location', header: isTr ? 'Bölge' : 'Location' },
+                {
+                  accessorKey: 'id',
+                  header: isTr ? 'Sipariş No' : 'Order ID',
+                  cellWrap: 'nowrap',
+                },
+                {
+                  accessorKey: 'customer',
+                  header: isTr ? 'Müşteri' : 'Customer',
+                  cellWrap: 'clamp',
+                },
+                {
+                  accessorKey: 'location',
+                  header: isTr ? 'Bölge' : 'Location',
+                  cellWrap: 'clamp',
+                },
                 {
                   accessorKey: 'itemsCount',
                   header: isTr ? 'Kalem' : 'Items',
+                  align: 'end',
+                  cellWrap: 'nowrap',
                   cell: ({ row }) =>
                     isTr ? `${row.original.itemsCount} ürün` : `${row.original.itemsCount} pcs`,
                 },
                 {
                   accessorKey: 'status',
                   header: isTr ? 'Durum' : 'Status',
+                  cellWrap: 'nowrap',
                   cell: ({ row }) => (
                     <Badge tone={row.original.status}>
                       {isTr ? row.original.statusLabelTr : row.original.statusLabelEn}
@@ -400,6 +409,8 @@ function AdminPreviewComposition(): React.JSX.Element {
                 {
                   id: 'amount',
                   header: isTr ? 'Toplam Tutar' : 'Total Amount',
+                  align: 'end',
+                  cellWrap: 'nowrap',
                   accessorFn: (row) => (isTr ? row.amountTry : row.amountEur),
                   cell: ({ row }) =>
                     formatCurrency(
@@ -408,7 +419,11 @@ function AdminPreviewComposition(): React.JSX.Element {
                       locale,
                     ),
                 },
-                { accessorKey: 'date', header: isTr ? 'Tarih' : 'Date' },
+                {
+                  accessorKey: 'date',
+                  header: isTr ? 'Tarih' : 'Date',
+                  cellWrap: 'nowrap',
+                },
               ]}
             />
           </Card>
@@ -421,7 +436,7 @@ function AdminPreviewComposition(): React.JSX.Element {
 /* ==========================================================================
    2. STOREFRONT PREVIEW COMPOSITION
    Header + Product Detail Hero (Gallery, Price, Variant Selection, Add to Cart)
-   + 8-Product Grid
+   + 8-Product Grid (with data-tenant-font="serif" for Fraunces headings)
    ========================================================================== */
 interface StorefrontProduct {
   id: string;
@@ -480,7 +495,7 @@ const STOREFRONT_PRODUCTS: StorefrontProduct[] = [
   {
     id: 'p4',
     sku: 'AYV-SBN-4X',
-    titleTr: 'Geleneksel KazanZeytinyağı Sabunu (4 Adet)',
+    titleTr: 'Geleneksel Kazan Zeytinyağı Sabunu (4 Adet)',
     titleEn: 'Artisan Cold-Process Olive Oil Soap (4 Pack)',
     categoryTr: 'Doğal Bakım',
     categoryEn: 'Natural Care',
@@ -551,6 +566,7 @@ function StorefrontPreviewComposition(): React.JSX.Element {
 
   const [selectedVariant, setSelectedVariant] = useState<'500ml' | '2l' | '5l'>('500ml');
   const [selectedThumb, setSelectedThumb] = useState<number>(0);
+  const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
 
   const variantPrices = {
     '500ml': isTr ? 680 : 22.5,
@@ -558,12 +574,64 @@ function StorefrontPreviewComposition(): React.JSX.Element {
     '5l': isTr ? 4650 : 145.0,
   };
 
+  const categoryLinks = [
+    { href: '#zeytinyagi', label: isTr ? 'Erken Hasat' : 'Early Harvest', active: true },
+    { href: '#sofralik', label: isTr ? 'Sofralık Zeytin' : 'Table Olives', active: false },
+    { href: '#sabun', label: isTr ? 'Doğal Sabun' : 'Artisan Soaps', active: false },
+    { href: '#hikaye', label: isTr ? 'Üretim Kaydımız' : 'Harvest Traceability', active: false },
+  ];
+
   return (
-    <div className="min-h-screen bg-[var(--tz-bg-canvas)] text-[var(--tz-text-primary)] -m-[var(--tz-space-6)]">
+    <div
+      data-tenant-font="serif"
+      className="min-h-screen bg-[var(--tz-bg-canvas)] text-[var(--tz-text-primary)] -m-[var(--tz-space-6)]"
+    >
       {/* Storefront Header */}
       <header className="border-b border-[var(--tz-border-default)] bg-[var(--tz-bg-surface)]">
         <div className="max-w-7xl mx-auto px-[var(--tz-space-4)] sm:px-[var(--tz-space-6)] py-[var(--tz-space-4)] flex items-center justify-between gap-[var(--tz-space-4)]">
-          <div className="flex items-center gap-[var(--tz-space-6)]">
+          <div className="flex items-center gap-[var(--tz-space-3)] md:gap-[var(--tz-space-6)]">
+            <div className="md:hidden">
+              <Drawer
+                open={mobileCategoriesOpen}
+                onOpenChange={setMobileCategoriesOpen}
+                title="Ayvalık Zeytin Evi"
+                description={isTr ? 'Mağaza Kategorileri' : 'Store Categories'}
+                trigger={
+                  <IconButton
+                    variant="secondary"
+                    size="sm"
+                    aria-label={isTr ? 'Kategorileri aç' : 'Open categories'}
+                    icon={
+                      <Menu
+                        className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]"
+                        strokeWidth={1.5}
+                      />
+                    }
+                  />
+                }
+              >
+                <nav
+                  aria-label={isTr ? 'Mobil mağaza kategorileri' : 'Mobile store categories'}
+                  className="flex flex-col gap-[var(--tz-space-1)]"
+                >
+                  {categoryLinks.map((cat) => (
+                    <a
+                      key={cat.href}
+                      href={cat.href}
+                      onClick={() => setMobileCategoriesOpen(false)}
+                      className={`px-[var(--tz-space-3)] py-[var(--tz-space-2)] rounded-[var(--tz-radius-default)] tz-text-sm font-[var(--tz-weight-medium)] ${
+                        cat.active
+                          ? 'bg-[var(--tz-accent-2)] text-[var(--tz-accent-10)]'
+                          : 'text-[var(--tz-text-secondary)] hover:bg-[var(--tz-bg-surface-hover)] hover:text-[var(--tz-text-primary)]'
+                      }`}
+                    >
+                      {cat.label}
+                    </a>
+                  ))}
+                </nav>
+              </Drawer>
+            </div>
+
             <span
               style={{ fontFamily: 'var(--tz-font-heading)' }}
               className="tz-text-lg font-[var(--tz-weight-semibold)] tracking-tight"
@@ -574,21 +642,19 @@ function StorefrontPreviewComposition(): React.JSX.Element {
               aria-label="Mağaza kategorileri"
               className="hidden md:flex items-center gap-[var(--tz-space-5)] tz-text-sm text-[var(--tz-text-secondary)]"
             >
-              <a
-                href="#zeytinyagi"
-                className="text-[var(--tz-text-primary)] font-[var(--tz-weight-medium)]"
-              >
-                {isTr ? 'Erken Hasat' : 'Early Harvest'}
-              </a>
-              <a href="#sofralik" className="hover:text-[var(--tz-text-primary)]">
-                {isTr ? 'Sofralık Zeytin' : 'Table Olives'}
-              </a>
-              <a href="#sabun" className="hover:text-[var(--tz-text-primary)]">
-                {isTr ? 'Doğal Sabun' : 'Artisan Soaps'}
-              </a>
-              <a href="#hikaye" className="hover:text-[var(--tz-text-primary)]">
-                {isTr ? 'Üretim Kaydımız' : 'Harvest Traceability'}
-              </a>
+              {categoryLinks.map((cat) => (
+                <a
+                  key={cat.href}
+                  href={cat.href}
+                  className={
+                    cat.active
+                      ? 'text-[var(--tz-text-primary)] font-[var(--tz-weight-medium)]'
+                      : 'hover:text-[var(--tz-text-primary)]'
+                  }
+                >
+                  {cat.label}
+                </a>
+              ))}
             </nav>
           </div>
 
@@ -806,10 +872,7 @@ function StorefrontPreviewComposition(): React.JSX.Element {
                     style={{ backgroundColor: product.accentSwatch }}
                     className="h-36 w-full border-b border-[var(--tz-border-subtle)] p-[var(--tz-space-3)] flex flex-col justify-between"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="tz-text-xs font-[var(--tz-font-mono)] text-[var(--tz-text-secondary)]">
-                        {product.sku}
-                      </span>
+                    <div className="flex items-center justify-end">
                       {product.stockStatus === 'low_stock' && (
                         <Badge tone="warning">{isTr ? 'Son Adetler' : 'Low Stock'}</Badge>
                       )}
@@ -820,7 +883,10 @@ function StorefrontPreviewComposition(): React.JSX.Element {
                   </div>
 
                   <div className="p-[var(--tz-space-4)] flex flex-col gap-[var(--tz-space-1)]">
-                    <h3 className="tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)]">
+                    <h3
+                      style={{ fontFamily: 'var(--tz-font-heading)' }}
+                      className="tz-text-base font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)]"
+                    >
                       {isTr ? product.titleTr : product.titleEn}
                     </h3>
                     <span className="tz-text-xs text-[var(--tz-text-muted)]">{product.volume}</span>

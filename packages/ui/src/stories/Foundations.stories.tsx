@@ -294,9 +294,9 @@ function TypographySpacingAndTokensFoundation(): React.JSX.Element {
           {TYPOGRAPHY_SCALE.map((t) => (
             <div
               key={t.token}
-              className="p-[var(--tz-space-4)] flex flex-col sm:flex-row sm:items-center justify-between gap-[var(--tz-space-2)]"
+              className="p-[var(--tz-space-4)] flex flex-col sm:flex-row sm:items-baseline justify-start gap-[var(--tz-space-4)] text-left"
             >
-              <span className="font-[var(--tz-font-mono)] tz-text-xs text-[var(--tz-text-muted)] w-40 shrink-0">
+              <span className="font-[var(--tz-font-mono)] tz-text-xs text-[var(--tz-text-muted)] w-44 shrink-0 text-left">
                 {t.token} ({t.px}px / {t.lineHeightPx}px)
               </span>
               <span
@@ -304,7 +304,7 @@ function TypographySpacingAndTokensFoundation(): React.JSX.Element {
                   fontSize: `${t.px}px`,
                   lineHeight: `${t.lineHeightPx}px`,
                 }}
-                className="font-[var(--tz-weight-medium)] text-[var(--tz-text-primary)] tz-tabular-nums"
+                className="font-[var(--tz-weight-regular)] text-[var(--tz-text-primary)] tz-tabular-nums text-left"
               >
                 {isTr
                   ? 'Ayvalık Erken Hasat Soğuk Sıkım Zeytinyağı — ₺1.450,00'
