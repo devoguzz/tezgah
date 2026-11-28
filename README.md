@@ -26,4 +26,3 @@ Küçük işletmeler için çok kiracılı (multi-tenant) sipariş, stok ve öde
 - [RAPOR-01c · CI düzeltmesi](docs/reports/RAPOR-01c.md)
 - [RAPOR-01d · Tasarım inceleme düzeltmeleri](docs/reports/RAPOR-01d.md)
 - [RAPOR-01d · Tasarım inceleme düzeltmeleri](docs/reports/RAPOR-01d.md)
-
