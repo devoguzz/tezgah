@@ -34,8 +34,21 @@ export const TEZGAH_TABLE_FEATURES = tableFeatures({
 });
 
 export type TezgahTableFeatures = typeof TEZGAH_TABLE_FEATURES;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type DataTableColumnDef<TData extends RowData> = ColumnDef<TezgahTableFeatures, TData, any>;
+export type ColumnAlignment = 'start' | 'end';
+export type ColumnWrapMode = 'nowrap' | 'clamp';
+
+export interface DataTableColumnExtras {
+  align?: ColumnAlignment;
+  cellWrap?: ColumnWrapMode;
+}
+
+export type DataTableColumnDef<TData extends RowData> = ColumnDef<
+  TezgahTableFeatures,
+  TData,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  any
+> &
+  DataTableColumnExtras;
 
 export type TableDensity = 'compact' | 'normal' | 'comfortable';
 export const DATATABLE_DENSITY_STORAGE_KEY = 'tezgah:datatable:density';
@@ -65,9 +78,9 @@ export interface DataTableProps<TData extends RowData> {
 
 // Normal density ensures 40px (--tz-space-10) row height
 const DENSITY_PADDING: Record<TableDensity, string> = {
-  compact: 'px-[var(--tz-space-3)] py-[var(--tz-space-1)] h-[var(--tz-space-8)]',
-  normal: 'px-[var(--tz-space-4)] py-[var(--tz-space-2)] h-[var(--tz-space-10)]',
-  comfortable: 'px-[var(--tz-space-4)] py-[var(--tz-space-3)] h-[var(--tz-space-12)]',
+  compact: 'px-[var(--tz-space-3)] py-[var(--tz-space-1)] min-h-[var(--tz-space-8)]',
+  normal: 'px-[var(--tz-space-4)] py-[var(--tz-space-2)] min-h-[var(--tz-space-10)]',
+  comfortable: 'px-[var(--tz-space-4)] py-[var(--tz-space-3)] min-h-[var(--tz-space-12)]',
 };
 
 function readInitialDensity(storageKey: string, fallback: TableDensity): TableDensity {
@@ -81,6 +94,16 @@ function readInitialDensity(storageKey: string, fallback: TableDensity): TableDe
     // ignore storage errors
   }
   return fallback;
+}
+
+function getColumnExtras<TData extends RowData>(
+  colDef: DataTableColumnDef<TData>,
+): DataTableColumnExtras {
+  const meta = (colDef.meta ?? {}) as DataTableColumnExtras;
+  return {
+    align: colDef.align ?? meta.align ?? 'start',
+    cellWrap: colDef.cellWrap ?? meta.cellWrap,
+  };
 }
 
 export function DataTable<TData extends RowData>({
@@ -122,6 +145,7 @@ export function DataTable<TData extends RowData>({
       id: '__select__',
       header: ({ table }) => (
         <Checkbox
+          hideLabel
           label="Tüm satırları seç"
           checked={
             table.getIsAllRowsSelected()
@@ -135,6 +159,7 @@ export function DataTable<TData extends RowData>({
       ),
       cell: ({ row }) => (
         <Checkbox
+          hideLabel
           label={`Satır ${row.index + 1} seç`}
           checked={row.getIsSelected()}
           onCheckedChange={(val) => row.toggleSelected(Boolean(val))}
@@ -247,7 +272,8 @@ export function DataTable<TData extends RowData>({
         </div>
       )}
 
-      <div className="overflow-x-auto border border-[var(--tz-border-default)] rounded-[var(--tz-radius-default)] bg-[var(--tz-bg-surface)]">
+      {/* Desktop & Tablet Table View (>= 768px) */}
+      <div className="hidden md:block overflow-x-auto border border-[var(--tz-border-default)] rounded-[var(--tz-radius-default)] bg-[var(--tz-bg-surface)]">
         <table className="w-full border-collapse text-left tz-text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead
@@ -259,8 +285,12 @@ export function DataTable<TData extends RowData>({
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map((header) => {
+                  const isSelectCol = header.id === '__select__';
                   const canSort = header.column.getCanSort();
                   const sorted = header.column.getIsSorted();
+                  const colDef = header.column.columnDef as DataTableColumnDef<TData>;
+                  const { align } = getColumnExtras(colDef);
+
                   return (
                     <th
                       key={header.id}
@@ -270,14 +300,20 @@ export function DataTable<TData extends RowData>({
                       }
                       className={cn(
                         'tz-text-xs font-[var(--tz-weight-semibold)] text-[var(--tz-text-secondary)] whitespace-nowrap',
-                        DENSITY_PADDING[density],
+                        isSelectCol
+                          ? 'w-[var(--tz-space-10)] min-w-[var(--tz-space-10)] max-w-[var(--tz-space-10)] px-[var(--tz-space-3)] text-center'
+                          : DENSITY_PADDING[density],
+                        align === 'end' && 'text-right tz-tabular-nums',
                       )}
                     >
-                      {header.isPlaceholder ? null : canSort && header.id !== '__select__' ? (
+                      {header.isPlaceholder ? null : canSort && !isSelectCol ? (
                         <button
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex items-center gap-[var(--tz-space-1)] hover:text-[var(--tz-text-primary)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--tz-border-focus)] rounded-[var(--tz-radius-sm)]"
+                          className={cn(
+                            'inline-flex items-center gap-[var(--tz-space-1)] hover:text-[var(--tz-text-primary)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--tz-border-focus)] rounded-[var(--tz-radius-sm)]',
+                            align === 'end' && 'ml-auto justify-end',
+                          )}
                         >
                           <span>
                             {flexRender(header.column.columnDef.header, header.getContext())}
@@ -318,21 +354,102 @@ export function DataTable<TData extends RowData>({
                   row.getIsSelected() && 'bg-[var(--tz-accent-1)]',
                 )}
               >
-                {row.getAllCells().map((cell) => (
-                  <td
-                    key={cell.id}
-                    className={cn(
-                      'text-[var(--tz-text-primary)] tz-tabular-nums',
-                      DENSITY_PADDING[density],
-                    )}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
+                {row.getAllCells().map((cell) => {
+                  const isSelectCol = cell.column.id === '__select__';
+                  const colDef = cell.column.columnDef as DataTableColumnDef<TData>;
+                  const { align, cellWrap } = getColumnExtras(colDef);
+                  const content = flexRender(cell.column.columnDef.cell, cell.getContext());
+
+                  return (
+                    <td
+                      key={cell.id}
+                      className={cn(
+                        'text-[var(--tz-text-primary)] tz-tabular-nums align-middle',
+                        isSelectCol
+                          ? 'w-[var(--tz-space-10)] min-w-[var(--tz-space-10)] max-w-[var(--tz-space-10)] px-[var(--tz-space-3)] text-center'
+                          : DENSITY_PADDING[density],
+                        align === 'end' && 'text-right',
+                        cellWrap === 'nowrap' && 'whitespace-nowrap',
+                      )}
+                    >
+                      {cellWrap === 'clamp' ? (
+                        <div className="line-clamp-2 max-w-xs">{content}</div>
+                      ) : (
+                        content
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* Mobile Card List View (< 768px) */}
+      <div
+        role="list"
+        aria-label={`${caption} mobil kart listesi`}
+        className="flex flex-col gap-[var(--tz-space-3)] md:hidden"
+      >
+        {table.getRowModel().rows.map((row) => {
+          const dataCells = row.getAllCells().filter((cell) => cell.column.id !== '__select__');
+          const primaryCell = dataCells[0];
+          const remainingCells = dataCells.slice(1);
+
+          return (
+            <div
+              key={row.id}
+              role="listitem"
+              className={cn(
+                'p-[var(--tz-space-4)] rounded-[var(--tz-radius-default)] border border-[var(--tz-border-default)] bg-[var(--tz-bg-surface)]',
+                'flex flex-col gap-[var(--tz-space-3)]',
+                row.getIsSelected() && 'border-[var(--tz-accent-8)] bg-[var(--tz-accent-1)]',
+              )}
+            >
+              {primaryCell && (
+                <div className="flex items-center justify-between gap-[var(--tz-space-2)] pb-[var(--tz-space-2)] border-b border-[var(--tz-border-subtle)]">
+                  <div className="tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)] tz-tabular-nums">
+                    {flexRender(primaryCell.column.columnDef.cell, primaryCell.getContext())}
+                  </div>
+                  {typeof primaryCell.column.columnDef.header === 'string' && (
+                    <span className="tz-text-xs text-[var(--tz-text-muted)]">
+                      {primaryCell.column.columnDef.header}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <dl className="grid grid-cols-2 gap-x-[var(--tz-space-3)] gap-y-[var(--tz-space-2)] tz-text-xs">
+                {remainingCells.map((cell) => {
+                  const headerLabel =
+                    typeof cell.column.columnDef.header === 'string'
+                      ? cell.column.columnDef.header
+                      : cell.column.id;
+                  const colDef = cell.column.columnDef as DataTableColumnDef<TData>;
+                  const { align } = getColumnExtras(colDef);
+
+                  return (
+                    <div
+                      key={cell.id}
+                      className={cn(
+                        'flex flex-col gap-[var(--tz-space-0-5)] min-w-0',
+                        align === 'end' && 'items-end text-right',
+                      )}
+                    >
+                      <dt className="text-[var(--tz-text-muted)] font-[var(--tz-weight-medium)]">
+                        {headerLabel}
+                      </dt>
+                      <dd className="text-[var(--tz-text-primary)] tz-text-sm tz-tabular-nums break-words">
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

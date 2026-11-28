@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DataTable, DATATABLE_DENSITY_STORAGE_KEY } from './DataTable';
 
@@ -8,11 +8,11 @@ describe('DataTable', () => {
     window.localStorage.clear();
   });
 
-  it('defaults to normal density (40px row height), persists user density selection in localStorage, sorts, and handles row selection', async () => {
+  it('defaults to normal density (40px row height), hides checkbox labels visually (sr-only), supports align end and cellWrap, and renders mobile card list', async () => {
     const user = userEvent.setup();
     const onBulk = vi.fn();
     const rows = [
-      { id: 'TZG-102', customer: 'Zeynep Kaya', amount: 1450 },
+      { id: 'TZG-102', customer: 'Zeynep Kaya Uzun Müşteri Ünvanı', amount: 1450 },
       { id: 'TZG-101', customer: 'Ahmet Demir', amount: 890 },
     ];
 
@@ -22,15 +22,29 @@ describe('DataTable', () => {
         enableRowSelection
         bulkActions={[{ label: 'Etiket Bas', onAction: onBulk }]}
         columns={[
-          { accessorKey: 'id', header: 'Sipariş No' },
-          { accessorKey: 'customer', header: 'Müşteri' },
-          { accessorKey: 'amount', header: 'Tutar' },
+          { accessorKey: 'id', header: 'Sipariş No', cellWrap: 'nowrap' },
+          { accessorKey: 'customer', header: 'Müşteri', cellWrap: 'clamp' },
+          { accessorKey: 'amount', header: 'Tutar', align: 'end', cellWrap: 'nowrap' },
         ]}
       />,
     );
 
     // Default density is normal
     expect(screen.getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Selection checkbox labels must be visually hidden (sr-only) while preserving accessible name
+    const row1Checkbox = screen.getByRole('checkbox', { name: 'Satır 1 seç' });
+    expect(row1Checkbox).toBeInTheDocument();
+    const labelContainer = screen.getByText('Satır 1 seç').parentElement;
+    expect(labelContainer).toHaveClass('sr-only');
+
+    // Numeric column with align="end" is right-aligned
+    const amountHeader = screen.getByRole('columnheader', { name: 'Tutar' });
+    expect(amountHeader).toHaveClass('text-right');
+
+    // Mobile card list (< 768px) is rendered with full row content
+    const mobileList = screen.getByRole('list', { name: /mobil kart listesi/i });
+    expect(within(mobileList).getAllByRole('listitem')).toHaveLength(2);
 
     // Change density to compact and verify localStorage persistence
     await user.click(screen.getByRole('button', { name: 'Sıkı' }));
@@ -58,7 +72,7 @@ describe('DataTable', () => {
 
     // Sort by customer
     await user.click(screen.getByRole('button', { name: 'Müşteri' }));
-    expect(screen.getByText('Ahmet Demir')).toBeInTheDocument();
+    expect(screen.getAllByText('Ahmet Demir').length).toBeGreaterThan(0);
   });
 
   it('renders loading, empty, and error states appropriately', () => {
