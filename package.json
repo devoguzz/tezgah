@@ -7,6 +7,10 @@
     "node": ">=22.0.0"
   },
   "scripts": {
+    "prepare": "husky",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm openapi:check",
+    "openapi:generate": "node packages/contracts/scripts/generate-openapi.mjs",
+    "openapi:check": "node packages/contracts/scripts/generate-openapi.mjs --check",
     "dev": "turbo run dev",
     "build": "turbo run build build-storybook",
     "lint": "eslint . --max-warnings 0",
@@ -23,6 +27,7 @@
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
+    "husky": "^9.1.7",
     "prettier": "^3.10.1",
     "turbo": "^2.11.13",
     "typescript": "^5.9.3",

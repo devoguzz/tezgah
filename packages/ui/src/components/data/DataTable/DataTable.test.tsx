@@ -42,9 +42,15 @@ describe('DataTable', () => {
     const amountHeader = screen.getByRole('columnheader', { name: 'Tutar' });
     expect(amountHeader).toHaveClass('text-right');
 
-    // Mobile card list (< 768px) is rendered with full row content
+    // Mobile card list (< 768px) is rendered with full row content, left-aligned fields, and without redundant primary header label
     const mobileList = screen.getByRole('list', { name: /mobil kart listesi/i });
-    expect(within(mobileList).getAllByRole('listitem')).toHaveLength(2);
+    const mobileItems = within(mobileList).getAllByRole('listitem');
+    expect(mobileItems).toHaveLength(2);
+    const firstMobileCard = mobileItems[0];
+    if (!firstMobileCard) throw new Error('Expected mobile card item');
+    expect(within(firstMobileCard).queryByText('Sipariş No')).not.toBeInTheDocument();
+    const mobileTutarTerm = within(firstMobileCard).getByText('Tutar');
+    expect(mobileTutarTerm.parentElement).toHaveClass('items-start', 'text-left');
 
     // Change density to compact and verify localStorage persistence
     await user.click(screen.getByRole('button', { name: 'Sıkı' }));
