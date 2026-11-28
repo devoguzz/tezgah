@@ -350,3 +350,5 @@ _(0 güvenlik açığı)_
 - `42b4601` — `feat(ui): add Intl formatPercent and trendSentiment support to StatCard`
 - `08a5feb` — `feat(ui): enhance DataTable with sr-only selection labels, alignment, clamping, and mobile cards`
 - `7e35bf6` — `feat(ui): add mobile navigation Drawers and update Foundations and Storefront Previews`
+- `22a6a0c` — `docs(report): add RAPOR-01d and update README report index`
+
