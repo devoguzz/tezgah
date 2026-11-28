@@ -196,7 +196,6 @@ export function DashboardPage({
               <LineChartCard
                 title={t('dashboard.chart.revenue.title')}
                 subtitle={t('dashboard.chart.revenue.subtitle')}
-                width={520}
                 height={240}
                 data={summary.revenueSeries.map((pt) => ({
                   label: pt.label,
@@ -208,7 +207,6 @@ export function DashboardPage({
             <BarChartCard
               title={t('dashboard.chart.status.title')}
               subtitle={t('dashboard.chart.status.subtitle')}
-              width={520}
               height={240}
               data={ALL_STATUSES.map((st) => ({
                 label: t(`status.${st}`),
@@ -219,14 +217,14 @@ export function DashboardPage({
 
           {/* Recent 10 Orders & Low Stock Products */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-[var(--tz-space-6)] items-start">
-            <div className="lg:col-span-8">
+            <div className="lg:col-span-8 min-w-0">
               <Card
                 title={t('dashboard.recentOrders.title')}
                 subtitle={t('dashboard.recentOrders.subtitle')}
                 headerAction={
                   <RouterLink
                     to="/orders"
-                    className="tz-text-xs font-[var(--tz-weight-semibold)] text-[var(--tz-accent-9)] hover:underline"
+                    className="tz-text-xs font-[var(--tz-weight-semibold)] text-[var(--tz-accent-10)] hover:underline"
                   >
                     {t('dashboard.recentOrders.viewAll')}
                   </RouterLink>
@@ -250,7 +248,7 @@ export function DashboardPage({
                           <RouterLink
                             to="/orders/$orderId"
                             params={{ orderId: row.original.id }}
-                            className="font-[var(--tz-font-mono)] font-[var(--tz-weight-semibold)] text-[var(--tz-accent-9)] hover:underline"
+                            className="font-mono font-[var(--tz-weight-semibold)] text-[var(--tz-accent-10)] hover:underline"
                           >
                             {row.original.orderNumber}
                           </RouterLink>
@@ -292,7 +290,7 @@ export function DashboardPage({
               </Card>
             </div>
 
-            <div className="lg:col-span-4">
+            <div className="lg:col-span-4 min-w-0">
               <Card
                 title={t('dashboard.lowStock.title')}
                 subtitle={t('dashboard.lowStock.subtitle')}
@@ -314,8 +312,7 @@ export function DashboardPage({
                             {item.productTitle}
                           </span>
                           <span className="tz-text-xs text-[var(--tz-text-secondary)]">
-                            {item.variantTitle} ·{' '}
-                            <span className="font-[var(--tz-font-mono)]">{item.sku}</span>
+                            {item.variantTitle} · <span className="font-mono">{item.sku}</span>
                           </span>
                         </div>
                         <div className="flex flex-col items-end gap-[var(--tz-space-1)] shrink-0">

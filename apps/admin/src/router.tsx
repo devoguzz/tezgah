@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Outlet,
   RouterProvider,
@@ -9,11 +10,12 @@ import {
   useNavigate,
   type RouterHistory,
 } from '@tanstack/react-router';
-import { Spinner } from '@tezgah/ui';
+import { Spinner, type BreadcrumbItem } from '@tezgah/ui';
 import type { DashboardPeriod } from '@tezgah/contracts';
 import { useAuth } from './auth/AuthContext';
 import { AdminShell } from './components/AdminShell';
 import { useT } from './i18n/I18nProvider';
+import { adminApi } from './lib/api-client';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import type { OrderSortOption, OrdersFilterSearch } from './pages/OrdersListPage';
@@ -33,7 +35,7 @@ function ProtectedGuard({
   pageTitle,
   children,
 }: {
-  breadcrumbs: Array<{ label: string; href?: string }>;
+  breadcrumbs: BreadcrumbItem[];
   pageTitle: string;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -77,9 +79,20 @@ function ProtectedGuard({
 
 function NotFoundRouteComponent(): React.JSX.Element {
   const t = useT();
+  const navigate = useNavigate();
   return (
     <ProtectedGuard
-      breadcrumbs={[{ label: t('nav.dashboard'), href: '/' }, { label: '404' }]}
+      breadcrumbs={[
+        {
+          label: t('nav.dashboard'),
+          href: '/',
+          onClick: (e) => {
+            e.preventDefault();
+            void navigate({ to: '/' });
+          },
+        },
+        { label: '404' },
+      ]}
       pageTitle={t('notFound.title')}
     >
       <NotFoundPage />
@@ -190,7 +203,17 @@ const ordersRoute = createRoute({
 
     return (
       <ProtectedGuard
-        breadcrumbs={[{ label: t('nav.dashboard'), href: '/' }, { label: t('nav.orders') }]}
+        breadcrumbs={[
+          {
+            label: t('nav.dashboard'),
+            href: '/',
+            onClick: (e) => {
+              e.preventDefault();
+              void navigate({ to: '/' });
+            },
+          },
+          { label: t('nav.orders') },
+        ]}
         pageTitle={t('orders.title')}
       >
         <LazyOrdersListPage
@@ -212,16 +235,41 @@ const orderDetailRoute = createRoute({
   path: '/orders/$orderId',
   component: function OrderDetailRouteComponent() {
     const t = useT();
+    const navigate = useNavigate();
+    const { session } = useAuth();
     const { orderId } = orderDetailRoute.useParams();
+
+    const orderQuery = useQuery({
+      queryKey: ['admin', 'order', session?.activeTenant.id, orderId] as const,
+      queryFn: () => adminApi.getOrder(orderId),
+      enabled: Boolean(session),
+      retry: false,
+    });
+
+    const displayOrderLabel = orderQuery.data?.orderNumber ?? '…';
 
     return (
       <ProtectedGuard
         breadcrumbs={[
-          { label: t('nav.dashboard'), href: '/' },
-          { label: t('nav.orders'), href: '/orders' },
-          { label: orderId },
+          {
+            label: t('nav.dashboard'),
+            href: '/',
+            onClick: (e) => {
+              e.preventDefault();
+              void navigate({ to: '/' });
+            },
+          },
+          {
+            label: t('nav.orders'),
+            href: '/orders',
+            onClick: (e) => {
+              e.preventDefault();
+              void navigate({ to: '/orders' });
+            },
+          },
+          { label: displayOrderLabel },
         ]}
-        pageTitle={`${t('nav.orders')} · ${orderId}`}
+        pageTitle={`${t('nav.orders')} · ${displayOrderLabel}`}
       >
         <LazyOrderDetailPage orderId={orderId} />
       </ProtectedGuard>

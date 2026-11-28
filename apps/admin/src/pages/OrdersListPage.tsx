@@ -314,7 +314,7 @@ export function OrdersListPage({
                   <RouterLink
                     to="/orders/$orderId"
                     params={{ orderId: row.original.id }}
-                    className="font-[var(--tz-font-mono)] font-[var(--tz-weight-semibold)] text-[var(--tz-accent-9)] hover:underline"
+                    className="font-mono font-[var(--tz-weight-semibold)] text-[var(--tz-accent-10)] hover:underline"
                   >
                     {row.original.orderNumber}
                   </RouterLink>
@@ -371,7 +371,7 @@ export function OrdersListPage({
                   <RouterLink
                     to="/orders/$orderId"
                     params={{ orderId: row.original.id }}
-                    className="tz-text-xs font-[var(--tz-weight-medium)] text-[var(--tz-accent-9)] hover:underline"
+                    className="tz-text-xs font-[var(--tz-weight-medium)] text-[var(--tz-accent-10)] hover:underline"
                   >
                     {t('orders.action.view')}
                   </RouterLink>

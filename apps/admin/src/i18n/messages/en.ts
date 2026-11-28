@@ -132,6 +132,7 @@ export const enMessages: MessageDictionary = {
   'orderDetail.transition.success': 'Order status updated to "{status}".',
   'orderDetail.transition.error': 'Failed to update status; reverted to previous state: {detail}',
   'orderDetail.lines.title': 'Order Line Items',
+  'orderDetail.lines.product': 'Product',
   'orderDetail.lines.sku': 'SKU',
   'orderDetail.lines.unitPrice': 'Unit Price',
   'orderDetail.lines.quantity': 'Qty',

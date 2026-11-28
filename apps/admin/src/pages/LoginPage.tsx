@@ -96,7 +96,7 @@ export function LoginPage({ redirectPath }: { redirectPath?: string }): React.JS
     <main className="min-h-screen bg-[var(--tz-bg-canvas)] text-[var(--tz-text-primary)] py-[var(--tz-space-8)] px-[var(--tz-space-4)] flex flex-col items-center justify-center">
       <div className="w-full max-w-4xl flex flex-col gap-[var(--tz-space-6)]">
         <header className="flex flex-col gap-[var(--tz-space-1)]">
-          <span className="tz-text-xs font-[var(--tz-font-mono)] text-[var(--tz-text-secondary)]">
+          <span className="tz-text-xs font-mono text-[var(--tz-text-secondary)]">
             {t('app.brand')} · {t('app.subtitle')}
           </span>
           <h1
@@ -110,7 +110,7 @@ export function LoginPage({ redirectPath }: { redirectPath?: string }): React.JS
         </header>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-[var(--tz-space-6)] items-start">
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-5 min-w-0">
             <Card>
               <form
                 noValidate
@@ -152,7 +152,7 @@ export function LoginPage({ redirectPath }: { redirectPath?: string }): React.JS
 
           <section
             aria-label={t('auth.demo.title')}
-            className="lg:col-span-7 flex flex-col gap-[var(--tz-space-3)]"
+            className="lg:col-span-7 min-w-0 flex flex-col gap-[var(--tz-space-3)]"
           >
             <Card title={t('auth.demo.title')} subtitle={t('auth.demo.subtitle')}>
               <div className="flex flex-col gap-[var(--tz-space-4)]">
@@ -183,7 +183,7 @@ export function LoginPage({ redirectPath }: { redirectPath?: string }): React.JS
                           <span className="tz-text-xs text-[var(--tz-text-muted)] truncate">
                             {acc.title}
                           </span>
-                          <span className="tz-text-xs font-[var(--tz-font-mono)] text-[var(--tz-text-secondary)] truncate">
+                          <span className="tz-text-xs font-mono text-[var(--tz-text-secondary)] truncate">
                             {acc.email}
                           </span>
                         </button>

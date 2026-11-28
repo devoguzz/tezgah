@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import '@tezgah/ui/styles.css';
+import './styles.css';
 import { App } from './App';
 
 async function enableMocking(): Promise<void> {

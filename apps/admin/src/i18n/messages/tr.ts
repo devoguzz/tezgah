@@ -129,6 +129,7 @@ export const trMessages = {
   'orderDetail.transition.success': 'Sipariş durumu "{status}" olarak güncellendi.',
   'orderDetail.transition.error': 'Durum güncellenemedi; önceki duruma geri alındı: {detail}',
   'orderDetail.lines.title': 'Sipariş Kalemleri',
+  'orderDetail.lines.product': 'Ürün',
   'orderDetail.lines.sku': 'SKU',
   'orderDetail.lines.unitPrice': 'Birim Fiyat',
   'orderDetail.lines.quantity': 'Adet',

@@ -174,10 +174,12 @@ test.describe('Tezgah Admin E2E (Production Build + MSW)', () => {
     page,
   }) => {
     const setTheme = async (theme: 'light' | 'dark') => {
-      await page.evaluate((t) => {
+      await page.evaluate(async (t) => {
         window.localStorage.setItem('tezgah:admin:theme', t);
-        document.documentElement.classList.toggle('dark', t === 'dark');
+        document.documentElement.setAttribute('data-reduced-motion', 'true');
+        document.documentElement.setAttribute('data-theme', t);
         document.documentElement.style.colorScheme = t;
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       }, theme);
     };
 
@@ -189,6 +191,31 @@ test.describe('Tezgah Admin E2E (Production Build + MSW)', () => {
       ).toEqual([]);
     };
 
+    const captureResponsivePair = async (prefix: string, theme: 'light' | 'dark') => {
+      await setTheme(theme);
+      await page.mouse.move(0, 0);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.evaluate(
+        () =>
+          new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+      );
+      await runAxeZeroViolations(`${prefix}-${theme}-1440`);
+      await page.screenshot({
+        path: path.join(ASSETS_DIR, `${prefix}-${theme}-1440.png`),
+        fullPage: true,
+      });
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.evaluate(
+        () => new Promise<void>((r) => setTimeout(() => requestAnimationFrame(() => r()), 120)),
+      );
+      await runAxeZeroViolations(`${prefix}-${theme}-390`);
+      await page.screenshot({
+        path: path.join(ASSETS_DIR, `${prefix}-${theme}-390.png`),
+        fullPage: true,
+      });
+    };
+
     // --- 1. LOGIN PAGE ---
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/login');
@@ -196,19 +223,7 @@ test.describe('Tezgah Admin E2E (Production Build + MSW)', () => {
     await expect(page.getByRole('button', { name: /Sinan Kurtuluş/i })).toBeVisible();
 
     for (const theme of ['light', 'dark'] as const) {
-      await setTheme(theme);
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await runAxeZeroViolations(`login-${theme}-1440`);
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `login-${theme}-1440.png`),
-        fullPage: true,
-      });
-
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `login-${theme}-390.png`),
-        fullPage: true,
-      });
+      await captureResponsivePair('login', theme);
     }
 
     // Login as Ayvalık owner
@@ -222,19 +237,7 @@ test.describe('Tezgah Admin E2E (Production Build + MSW)', () => {
     await expect(page.getByText('Dönem Net Cirosu')).toBeVisible();
 
     for (const theme of ['light', 'dark'] as const) {
-      await setTheme(theme);
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await runAxeZeroViolations(`dashboard-${theme}-1440`);
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `dashboard-${theme}-1440.png`),
-        fullPage: true,
-      });
-
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `dashboard-${theme}-390.png`),
-        fullPage: true,
-      });
+      await captureResponsivePair('dashboard', theme);
     }
 
     // --- 3. ORDERS LIST PAGE ---
@@ -247,19 +250,7 @@ test.describe('Tezgah Admin E2E (Production Build + MSW)', () => {
     await expect(page.locator('table tbody tr').first()).toBeVisible();
 
     for (const theme of ['light', 'dark'] as const) {
-      await setTheme(theme);
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await runAxeZeroViolations(`orders-list-${theme}-1440`);
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `orders-list-${theme}-1440.png`),
-        fullPage: true,
-      });
-
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `orders-list-${theme}-390.png`),
-        fullPage: true,
-      });
+      await captureResponsivePair('orders-list', theme);
     }
 
     // --- 4. ORDER DETAIL PAGE ---
@@ -270,19 +261,7 @@ test.describe('Tezgah Admin E2E (Production Build + MSW)', () => {
     await expect(page.getByRole('heading', { name: orderNumber })).toBeVisible();
 
     for (const theme of ['light', 'dark'] as const) {
-      await setTheme(theme);
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await runAxeZeroViolations(`order-detail-${theme}-1440`);
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `order-detail-${theme}-1440.png`),
-        fullPage: true,
-      });
-
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `order-detail-${theme}-390.png`),
-        fullPage: true,
-      });
+      await captureResponsivePair('order-detail', theme);
     }
   });
 });

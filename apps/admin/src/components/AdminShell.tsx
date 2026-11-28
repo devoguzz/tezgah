@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, ShoppingBag, Store, UserCheck } from 'lucide-react';
+import { LayoutDashboard, ShoppingBag, Store } from 'lucide-react';
 import {
   Avatar,
   Badge,
@@ -143,7 +143,7 @@ export function AdminShell({
 
       <SideNav
         brandName={t('app.brand')}
-        tenantSubtitle={`${session.activeTenant.name} (${t('nav.products')}: ${summaryQuery.data?.totalProductsCount ?? 42})`}
+        tenantSubtitle={session.activeTenant.name}
         className="hidden lg:flex"
         items={navItems}
       />
@@ -151,6 +151,7 @@ export function AdminShell({
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar
           storeName={session.activeTenant.name}
+          hideDesktopStoreName
           tenantSubtitle={session.title}
           mobileNavItems={navItems}
           mobileMenuLabel={t('nav.openMobileMenu')}
@@ -213,7 +214,9 @@ export function AdminShell({
                     }
                   >
                     <span className="sr-only">{t('nav.userMenu.label')}: </span>
-                    <span className="hidden md:inline">{session.user.fullName}</span>
+                    <span className="hidden md:inline">
+                      {session.user.fullName} · {session.role}
+                    </span>
                   </Button>
                 }
                 items={[
@@ -257,17 +260,7 @@ export function AdminShell({
         />
 
         <main className="p-[var(--tz-space-4)] sm:p-[var(--tz-space-6)] flex flex-col gap-[var(--tz-space-6)] max-w-7xl w-full mx-auto">
-          <div className="flex flex-wrap items-center justify-between gap-[var(--tz-space-2)]">
-            <Breadcrumbs items={breadcrumbs} />
-            <Badge tone="info" dot={false}>
-              <UserCheck
-                aria-hidden="true"
-                className="w-[var(--tz-space-3)] h-[var(--tz-space-3)] mr-[var(--tz-space-1)]"
-                strokeWidth={1.5}
-              />
-              {session.user.fullName} · {session.role}
-            </Badge>
-          </div>
+          <Breadcrumbs items={breadcrumbs} />
 
           {children}
         </main>

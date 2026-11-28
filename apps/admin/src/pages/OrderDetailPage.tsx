@@ -266,7 +266,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }): React.JSX.Ele
             <h1
               id="page-main-heading"
               tabIndex={-1}
-              className="tz-text-2xl font-[var(--tz-font-mono)] font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)] focus:outline-none"
+              className="tz-text-2xl font-mono font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)] focus:outline-none"
             >
               {order.orderNumber}
             </h1>
@@ -282,7 +282,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }): React.JSX.Ele
         <div className="flex flex-wrap items-center gap-[var(--tz-space-2)]">
           <RouterLink
             to="/orders"
-            className="px-[var(--tz-space-3)] py-[var(--tz-space-1-5)] tz-text-xs font-[var(--tz-weight-medium)] text-[var(--tz-text-secondary)] hover:text-[var(--tz-text-primary)]"
+            className="inline-flex items-center px-[var(--tz-space-3)] py-[var(--tz-space-1)] rounded-[var(--tz-radius-default)] border border-[var(--tz-border-default)] bg-[var(--tz-bg-surface)] hover:bg-[var(--tz-bg-surface-hover)] tz-text-xs font-[var(--tz-weight-medium)] text-[var(--tz-text-secondary)] hover:text-[var(--tz-text-primary)]"
           >
             {t('orderDetail.backToList')}
           </RouterLink>
@@ -333,30 +333,64 @@ export function OrderDetailPage({ orderId }: { orderId: string }): React.JSX.Ele
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-[var(--tz-space-6)] items-start">
         {/* Left Column: Order Lines, Totals & Timeline */}
-        <div className="lg:col-span-8 flex flex-col gap-[var(--tz-space-6)]">
+        <div className="lg:col-span-8 min-w-0 flex flex-col gap-[var(--tz-space-6)]">
           <Card title={t('orderDetail.lines.title')}>
+            {/* Mobile Stacked Line Items (< 640px) */}
+            <ul
+              aria-label={t('orderDetail.lines.title')}
+              className="sm:hidden divide-y divide-[var(--tz-border-subtle)]"
+            >
+              {order.lines.map((line) => {
+                const lineSub = multiplyMoney(line.unitPriceSnapshot, line.quantity);
+                return (
+                  <li
+                    key={line.variantId}
+                    className="py-[var(--tz-space-3)] first:pt-0 last:pb-0 flex flex-col gap-[var(--tz-space-2)]"
+                  >
+                    <div className="flex flex-col gap-[var(--tz-space-0-5)]">
+                      <span className="tz-text-sm font-[var(--tz-weight-medium)] text-[var(--tz-text-primary)]">
+                        {line.productTitleSnapshot}
+                      </span>
+                      <span className="tz-text-xs text-[var(--tz-text-secondary)]">
+                        {line.variantTitleSnapshot} · <span className="font-mono">{line.sku}</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-[var(--tz-space-3)] tz-text-xs">
+                      <span className="text-[var(--tz-text-secondary)] tz-tabular-nums">
+                        {line.quantity} × {formatMinor(line.unitPriceSnapshot, locale)}
+                      </span>
+                      <span className="tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)] tz-tabular-nums">
+                        {formatMinor(lineSub, locale)}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Desktop Table (>= 640px) */}
             <div
               tabIndex={0}
               role="region"
               aria-label={t('orderDetail.lines.title')}
-              className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-[var(--tz-border-focus)] rounded-[var(--tz-radius-sm)]"
+              className="hidden sm:block overflow-x-auto focus-visible:outline-2 focus-visible:outline-[var(--tz-border-focus)] rounded-[var(--tz-radius-sm)]"
             >
               <table className="w-full text-left tz-text-sm border-collapse">
                 <thead className="border-b border-[var(--tz-border-default)] tz-text-xs text-[var(--tz-text-secondary)]">
                   <tr>
-                    <th className="py-[var(--tz-space-2)] pr-[var(--tz-space-3)]">
-                      {t('orderDetail.lines.title')}
+                    <th className="py-[var(--tz-space-2)] pr-[var(--tz-space-3)] font-[var(--tz-weight-medium)]">
+                      {t('orderDetail.lines.product')}
                     </th>
-                    <th className="py-[var(--tz-space-2)] px-[var(--tz-space-3)]">
+                    <th className="py-[var(--tz-space-2)] px-[var(--tz-space-3)] font-[var(--tz-weight-medium)] whitespace-nowrap">
                       {t('orderDetail.lines.sku')}
                     </th>
-                    <th className="py-[var(--tz-space-2)] px-[var(--tz-space-3)] text-right">
+                    <th className="py-[var(--tz-space-2)] px-[var(--tz-space-3)] font-[var(--tz-weight-medium)] text-right whitespace-nowrap">
                       {t('orderDetail.lines.unitPrice')}
                     </th>
-                    <th className="py-[var(--tz-space-2)] px-[var(--tz-space-3)] text-right">
+                    <th className="py-[var(--tz-space-2)] px-[var(--tz-space-3)] font-[var(--tz-weight-medium)] text-right whitespace-nowrap">
                       {t('orderDetail.lines.quantity')}
                     </th>
-                    <th className="py-[var(--tz-space-2)] pl-[var(--tz-space-3)] text-right">
+                    <th className="py-[var(--tz-space-2)] pl-[var(--tz-space-3)] font-[var(--tz-weight-medium)] text-right whitespace-nowrap">
                       {t('orderDetail.lines.total')}
                     </th>
                   </tr>
@@ -367,7 +401,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }): React.JSX.Ele
                     return (
                       <tr key={line.variantId}>
                         <td className="py-[var(--tz-space-3)] pr-[var(--tz-space-3)]">
-                          <div className="flex flex-col">
+                          <div className="flex flex-col gap-[var(--tz-space-0-5)]">
                             <span className="font-[var(--tz-weight-medium)] text-[var(--tz-text-primary)]">
                               {line.productTitleSnapshot}
                             </span>
@@ -376,7 +410,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }): React.JSX.Ele
                             </span>
                           </div>
                         </td>
-                        <td className="py-[var(--tz-space-3)] px-[var(--tz-space-3)] font-[var(--tz-font-mono)] tz-text-xs text-[var(--tz-text-secondary)] whitespace-nowrap">
+                        <td className="py-[var(--tz-space-3)] px-[var(--tz-space-3)] font-mono tz-text-xs text-[var(--tz-text-secondary)] whitespace-nowrap">
                           {line.sku}
                         </td>
                         <td className="py-[var(--tz-space-3)] px-[var(--tz-space-3)] text-right tz-tabular-nums whitespace-nowrap">
@@ -395,20 +429,20 @@ export function OrderDetailPage({ orderId }: { orderId: string }): React.JSX.Ele
               </table>
             </div>
 
-            <div className="mt-[var(--tz-space-4)] pt-[var(--tz-space-4)] border-t border-[var(--tz-border-default)] flex flex-col gap-[var(--tz-space-2)] max-w-xs ml-auto tz-text-sm">
-              <div className="flex items-center justify-between">
+            <div className="mt-[var(--tz-space-4)] pt-[var(--tz-space-4)] border-t border-[var(--tz-border-default)] flex flex-col gap-[var(--tz-space-2)] w-full sm:max-w-xs sm:ml-auto tz-text-sm">
+              <div className="flex items-center justify-between gap-[var(--tz-space-4)]">
                 <span className="text-[var(--tz-text-secondary)]">
                   {t('orderDetail.totals.subtotal')}
                 </span>
                 <span className="tz-tabular-nums">{formatMinor(computedSubtotal, locale)}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-[var(--tz-space-4)]">
                 <span className="text-[var(--tz-text-secondary)]">
                   {t('orderDetail.totals.vat')}
                 </span>
                 <span className="tz-tabular-nums">{formatMinor(order.vatTotal, locale)}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-[var(--tz-space-4)]">
                 <span className="text-[var(--tz-text-secondary)]">
                   {t('orderDetail.totals.shipping')}
                 </span>
@@ -418,9 +452,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }): React.JSX.Ele
                     : formatMinor(order.shippingTotal, locale)}
                 </span>
               </div>
-              <div className="flex items-center justify-between pt-[var(--tz-space-2)] border-t border-[var(--tz-border-subtle)] font-[var(--tz-weight-semibold)] tz-text-base">
+              <div className="flex items-center justify-between gap-[var(--tz-space-4)] pt-[var(--tz-space-2)] border-t border-[var(--tz-border-subtle)] font-[var(--tz-weight-semibold)] tz-text-base">
                 <span>{t('orderDetail.totals.grandTotal')}</span>
-                <span className="font-[var(--tz-font-mono)] tz-tabular-nums">
+                <span className="font-mono tz-tabular-nums">
                   {formatMinor(computedGrandTotal, locale)}
                 </span>
               </div>
@@ -455,9 +489,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }): React.JSX.Ele
         </div>
 
         {/* Right Column: Customer, Address, Payment & Shipment */}
-        <div className="lg:col-span-4 flex flex-col gap-[var(--tz-space-6)]">
+        <div className="lg:col-span-4 min-w-0 flex flex-col gap-[var(--tz-space-6)]">
           <Card title={t('orderDetail.customer.title')}>
             <DescriptionList
+              columns={1}
+              variant="plain"
               items={[
                 {
                   term: t('orderDetail.customer.name'),
@@ -481,6 +517,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }): React.JSX.Ele
 
           <Card title={t('orderDetail.payment.title')}>
             <DescriptionList
+              columns={1}
+              variant="plain"
               items={[
                 {
                   term: t('orderDetail.payment.provider'),
