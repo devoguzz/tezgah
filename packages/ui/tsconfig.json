@@ -1,8 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "types": ["vitest/globals", "@testing-library/jest-dom"]
+    "noEmit": true
   },
   "include": ["src", ".storybook/**/*.ts", ".storybook/**/*.tsx"]
 }

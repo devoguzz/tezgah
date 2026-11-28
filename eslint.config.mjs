@@ -14,6 +14,7 @@ export default tseslint.config(
       '**/storybook-static/**',
       '**/playwright-report/**',
       '**/test-results/**',
+      '**/public/mockServiceWorker.js',
       '**/*.config.js',
       '**/*.config.mjs',
       '**/*.config.mts',
