@@ -56,7 +56,7 @@ export function StatCard({
         {value}
       </div>
       {(changePercent !== undefined || changeLabel) && (
-        <div className="flex items-center gap-[var(--tz-space-1-5)] tz-text-xs">
+        <div className="flex items-center gap-[var(--tz-space-2)] tz-text-xs">
           {changePercent !== undefined && (
             <span
               className={cn(

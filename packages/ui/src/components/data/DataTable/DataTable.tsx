@@ -408,39 +408,29 @@ export function DataTable<TData extends RowData>({
               )}
             >
               {primaryCell && (
-                <div className="flex items-center justify-between gap-[var(--tz-space-2)] pb-[var(--tz-space-2)] border-b border-[var(--tz-border-subtle)]">
-                  <div className="tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)] tz-tabular-nums">
+                <div className="flex items-center justify-between gap-[var(--tz-space-2)] pb-[var(--tz-space-2)] border-b border-[var(--tz-border-subtle)] text-left">
+                  <div className="tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)] tz-tabular-nums text-left">
                     {flexRender(primaryCell.column.columnDef.cell, primaryCell.getContext())}
                   </div>
-                  {typeof primaryCell.column.columnDef.header === 'string' && (
-                    <span className="tz-text-xs text-[var(--tz-text-muted)]">
-                      {primaryCell.column.columnDef.header}
-                    </span>
-                  )}
                 </div>
               )}
 
-              <dl className="grid grid-cols-2 gap-x-[var(--tz-space-3)] gap-y-[var(--tz-space-2)] tz-text-xs">
+              <dl className="grid grid-cols-2 gap-x-[var(--tz-space-3)] gap-y-[var(--tz-space-2)] tz-text-xs text-left">
                 {remainingCells.map((cell) => {
                   const headerLabel =
                     typeof cell.column.columnDef.header === 'string'
                       ? cell.column.columnDef.header
                       : cell.column.id;
-                  const colDef = cell.column.columnDef as DataTableColumnDef<TData>;
-                  const { align } = getColumnExtras(colDef);
 
                   return (
                     <div
                       key={cell.id}
-                      className={cn(
-                        'flex flex-col gap-[var(--tz-space-0-5)] min-w-0',
-                        align === 'end' && 'items-end text-right',
-                      )}
+                      className="flex flex-col items-start text-left gap-[var(--tz-space-0-5)] min-w-0"
                     >
-                      <dt className="text-[var(--tz-text-muted)] font-[var(--tz-weight-medium)]">
+                      <dt className="text-[var(--tz-text-muted)] font-[var(--tz-weight-medium)] text-left">
                         {headerLabel}
                       </dt>
-                      <dd className="text-[var(--tz-text-primary)] tz-text-sm tz-tabular-nums break-words">
+                      <dd className="text-[var(--tz-text-primary)] tz-text-sm tz-tabular-nums break-words text-left">
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </dd>
                     </div>

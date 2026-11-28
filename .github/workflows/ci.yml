@@ -35,8 +35,11 @@ jobs:
       - name: Run TypeScript typecheck
         run: pnpm typecheck
 
+      - name: Verify OpenAPI 3.1 contract is up to date
+        run: pnpm openapi:check
+
       - name: Run unit and component tests with coverage
-        run: pnpm test && pnpm --filter @tezgah/ui test:coverage
+        run: pnpm test && pnpm --filter @tezgah/ui test:coverage && pnpm --filter @tezgah/contracts test:coverage && pnpm --filter @tezgah/mocks test:coverage
 
       - name: Build packages, apps, and Storybook
         run: pnpm build
