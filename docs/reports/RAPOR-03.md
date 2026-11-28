@@ -75,6 +75,8 @@ Bu aşamada **Tezgah** platformunun yönetim paneli olan `apps/admin` uygulamas�
 - [apps/admin/src/pages/OrderDetailPage.tsx](file:///c:/Users/beyaz/Desktop/Projects/tezgah/apps/admin/src/pages/OrderDetailPage.tsx): Durum geçişleri, iade diyaloğu, zaman çizelgesi ve satır öğeleri tablosu.
 - [apps/admin/src/pages/NotFoundPage.tsx](file:///c:/Users/beyaz/Desktop/Projects/tezgah/apps/admin/src/pages/NotFoundPage.tsx): 404 durumu ve geri dönüş yönlendirmesi.
 - [apps/admin/src/router.tsx](file:///c:/Users/beyaz/Desktop/Projects/tezgah/apps/admin/src/router.tsx): TanStack Router tanımları ve yetki koruması (ProtectedGuard).
+- [apps/admin/src/styles.css](file:///c:/Users/beyaz/Desktop/Projects/tezgah/apps/admin/src/styles.css): Tailwind CSS v4 tema ve `@tezgah/ui` kaynak tarama giriş noktası.
+- [packages/ui/src/tokens/theme.css](file:///c:/Users/beyaz/Desktop/Projects/tezgah/packages/ui/src/tokens/theme.css): Ortak Tailwind CSS v4 `@theme` tasarım token eşleştirmeleri.
 - [apps/admin/src/theme/ThemeProvider.tsx](file:///c:/Users/beyaz/Desktop/Projects/tezgah/apps/admin/src/theme/ThemeProvider.tsx): Tema ve kiracı renk paleti yönetimi.
 - [apps/admin/src/App.test.tsx](file:///c:/Users/beyaz/Desktop/Projects/tezgah/apps/admin/src/App.test.tsx): Uygulama entegrasyon ve akış birim testleri (5 test).
 - [apps/admin/e2e/admin.spec.ts](file:///c:/Users/beyaz/Desktop/Projects/tezgah/apps/admin/e2e/admin.spec.ts): Playwright E2E ve Axe erişilebilirlik testleri (6 senaryo).
@@ -490,6 +492,9 @@ Tüm ekran görüntüleri `docs/reports/assets/03/` dizininde yer almaktadır:
 ## 17. Commit Listesi
 
 ```text
+a4af013 fix(admin): configure tailwind v4 scanning, responsive layouts, breadcrumbs, and e2e dark screenshots
+cd81470 fix(ui): improve dark tenant contrast, chart responsiveness, description list, and mono font
+69a23f0 docs: add RAPOR-03
 8161695 feat(admin): build admin shell, auth, dashboard, and orders management application
 bba7b26 feat(mocks): implement session cookie auth, tenant isolation, and bulk order transition
 1f023ba feat(contracts): add session auth and bulk order transition endpoints
