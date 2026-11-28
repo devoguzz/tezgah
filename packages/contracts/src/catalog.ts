@@ -1,0 +1,606 @@
+import { z } from 'zod';
+import {
+  AddressSchema,
+  AuditEventSchema,
+  CarrierCodeSchema,
+  CartSchema,
+  CategorySchema,
+  CustomerSchema,
+  DashboardSummarySchema,
+  InventoryLevelSchema,
+  MembershipSchema,
+  OrderSchema,
+  OrderStatusSchema,
+  PaymentProviderSchema,
+  PaymentSchema,
+  ProductSchema,
+  RefundReasonSchema,
+  RefundSchema,
+  ShipmentSchema,
+  TenantSchema,
+  TenantThemeConfigSchema,
+  TenantVatSettingsSchema,
+} from './domain';
+import {
+  CustomerIdSchema,
+  OrderIdSchema,
+  PaymentIdSchema,
+  ProductIdSchema,
+  VariantIdSchema,
+} from './ids';
+import { MoneySchema } from './money';
+import { CursorPaginationQuerySchema, createCursorPageSchema } from './pagination';
+import { ProblemDetailsSchema } from './problem';
+
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+export interface EndpointDefinition<
+  TParams extends z.ZodType = z.ZodType,
+  TQuery extends z.ZodType = z.ZodType,
+  TBody extends z.ZodType = z.ZodType,
+  TResponse extends z.ZodType = z.ZodType,
+> {
+  id: string;
+  group: 'admin' | 'storefront';
+  method: HttpMethod;
+  path: string;
+  summary: string;
+  requiresIdempotencyKey: boolean;
+  requiredHeader?: 'X-Tenant-Id';
+  params?: TParams;
+  query?: TQuery;
+  body?: TBody;
+  response: TResponse;
+  responseStatus: 200 | 201;
+  errorStatuses: readonly (400 | 401 | 403 | 404 | 409 | 422 | 500)[];
+}
+
+/* Request & Response Schemas */
+export const OrderTransitionBodySchema = z.object({
+  toStatus: OrderStatusSchema,
+  carrier: CarrierCodeSchema.optional(),
+  trackingNumber: z.string().min(6).max(40).optional(),
+  note: z.string().max(400).optional(),
+});
+export type OrderTransitionBody = z.infer<typeof OrderTransitionBodySchema>;
+
+export const VariantPriceUpdateBodySchema = z.object({
+  price: MoneySchema,
+  compareAtPrice: MoneySchema.optional(),
+});
+export type VariantPriceUpdateBody = z.infer<typeof VariantPriceUpdateBodySchema>;
+
+export const InventoryAdjustBodySchema = z.object({
+  variantId: VariantIdSchema,
+  deltaOnHand: z.number().int(),
+  reason: z.string().min(3).max(200),
+});
+export type InventoryAdjustBody = z.infer<typeof InventoryAdjustBodySchema>;
+
+export const CreateRefundBodySchema = z.object({
+  orderId: OrderIdSchema,
+  paymentId: PaymentIdSchema,
+  amount: MoneySchema,
+  reason: RefundReasonSchema,
+  note: z.string().max(400).optional(),
+});
+export type CreateRefundBody = z.infer<typeof CreateRefundBodySchema>;
+
+export const UpdateTenantSettingsBodySchema = z.object({
+  name: z.string().min(2).max(120).optional(),
+  theme: TenantThemeConfigSchema.optional(),
+  vatSettings: TenantVatSettingsSchema.optional(),
+});
+export type UpdateTenantSettingsBody = z.infer<typeof UpdateTenantSettingsBodySchema>;
+
+export const StorefrontCartAddItemBodySchema = z.object({
+  cartId: z.string().min(4).optional(),
+  variantId: VariantIdSchema,
+  quantity: z.number().int().min(1).max(99),
+});
+export type StorefrontCartAddItemBody = z.infer<typeof StorefrontCartAddItemBodySchema>;
+
+export const StorefrontCreateOrderBodySchema = z.object({
+  cartId: z.string().min(4),
+  customerFullName: z.string().min(2).max(120),
+  customerEmail: z.email(),
+  customerPhone: z.string().min(7).max(24),
+  shippingAddress: AddressSchema,
+  note: z.string().max(400).optional(),
+});
+export type StorefrontCreateOrderBody = z.infer<typeof StorefrontCreateOrderBodySchema>;
+
+export const StorefrontInitiatePaymentBodySchema = z.object({
+  orderId: OrderIdSchema,
+  provider: PaymentProviderSchema,
+});
+export type StorefrontInitiatePaymentBody = z.infer<typeof StorefrontInitiatePaymentBodySchema>;
+
+export const StorefrontOrderTrackResponseSchema = z.object({
+  order: OrderSchema,
+  shipment: ShipmentSchema.nullable(),
+});
+export type StorefrontOrderTrackResponse = z.infer<typeof StorefrontOrderTrackResponseSchema>;
+
+export const API_CATALOG = {
+  // =========================================================================
+  // ADMIN ENDPOINTS (/api/admin/...)
+  // =========================================================================
+  adminDashboardSummary: {
+    id: 'adminDashboardSummary',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/dashboard',
+    summary: 'Get tenant operations dashboard summary and period comparisons',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    response: DashboardSummarySchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 500],
+  },
+  adminListOrders: {
+    id: 'adminListOrders',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/orders',
+    summary: 'List tenant orders with cursor pagination, status filter, and search',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    query: CursorPaginationQuerySchema,
+    response: createCursorPageSchema(OrderSchema),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
+  adminGetOrder: {
+    id: 'adminGetOrder',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/orders/:orderId',
+    summary: 'Get order details by order ID (tenant-isolated)',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    params: z.object({ orderId: OrderIdSchema }),
+    response: OrderSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 500],
+  },
+  adminTransitionOrder: {
+    id: 'adminTransitionOrder',
+    group: 'admin',
+    method: 'POST',
+    path: '/api/admin/orders/:orderId/transition',
+    summary: 'Transition an order to its next state in the order state machine',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    params: z.object({ orderId: OrderIdSchema }),
+    body: OrderTransitionBodySchema,
+    response: OrderSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 409, 422, 500],
+  },
+  adminListProducts: {
+    id: 'adminListProducts',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/products',
+    summary: 'List tenant products and variants with cursor pagination',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    query: CursorPaginationQuerySchema,
+    response: createCursorPageSchema(ProductSchema),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
+  adminGetProduct: {
+    id: 'adminGetProduct',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/products/:productId',
+    summary: 'Get single product details by product ID (tenant-isolated)',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    params: z.object({ productId: ProductIdSchema }),
+    response: ProductSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 500],
+  },
+  adminUpdateVariantPrice: {
+    id: 'adminUpdateVariantPrice',
+    group: 'admin',
+    method: 'PATCH',
+    path: '/api/admin/products/:productId/variants/:variantId/price',
+    summary: 'Update variant price (restricted to owner and admin roles; staff receives 403)',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    params: z.object({ productId: ProductIdSchema, variantId: VariantIdSchema }),
+    body: VariantPriceUpdateBodySchema,
+    response: ProductSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 422, 500],
+  },
+  adminListInventory: {
+    id: 'adminListInventory',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/inventory',
+    summary: 'List inventory levels (onHand, reserved, available) for tenant variants',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    query: CursorPaginationQuerySchema,
+    response: createCursorPageSchema(InventoryLevelSchema),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
+  adminAdjustInventory: {
+    id: 'adminAdjustInventory',
+    group: 'admin',
+    method: 'POST',
+    path: '/api/admin/inventory/adjust',
+    summary: 'Adjust on-hand inventory quantity and record audit event',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    body: InventoryAdjustBodySchema,
+    response: InventoryLevelSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 422, 500],
+  },
+  adminListCustomers: {
+    id: 'adminListCustomers',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/customers',
+    summary: 'List tenant customers with cursor pagination and search',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    query: CursorPaginationQuerySchema,
+    response: createCursorPageSchema(CustomerSchema),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
+  adminGetCustomer: {
+    id: 'adminGetCustomer',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/customers/:customerId',
+    summary: 'Get customer details by ID (tenant-isolated)',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    params: z.object({ customerId: CustomerIdSchema }),
+    response: CustomerSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 500],
+  },
+  adminListPayments: {
+    id: 'adminListPayments',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/payments',
+    summary: 'List tenant payments with cursor pagination',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    query: CursorPaginationQuerySchema,
+    response: createCursorPageSchema(PaymentSchema),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
+  adminListRefunds: {
+    id: 'adminListRefunds',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/refunds',
+    summary: 'List tenant refunds with cursor pagination',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    query: CursorPaginationQuerySchema,
+    response: createCursorPageSchema(RefundSchema),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
+  adminCreateRefund: {
+    id: 'adminCreateRefund',
+    group: 'admin',
+    method: 'POST',
+    path: '/api/admin/refunds',
+    summary: 'Create an order refund (requires Idempotency-Key header)',
+    requiresIdempotencyKey: true,
+    requiredHeader: 'X-Tenant-Id',
+    body: CreateRefundBodySchema,
+    response: RefundSchema,
+    responseStatus: 201,
+    errorStatuses: [400, 401, 403, 404, 409, 422, 500],
+  },
+  adminListTeam: {
+    id: 'adminListTeam',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/team',
+    summary: 'List tenant team memberships and roles',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    response: z.object({ items: z.array(MembershipSchema) }),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 500],
+  },
+  adminGetSettings: {
+    id: 'adminGetSettings',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/settings',
+    summary: 'Get tenant configuration, theme, and VAT settings',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    response: TenantSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 500],
+  },
+  adminUpdateSettings: {
+    id: 'adminUpdateSettings',
+    group: 'admin',
+    method: 'PATCH',
+    path: '/api/admin/settings',
+    summary: 'Update tenant configuration (owner only)',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    body: UpdateTenantSettingsBodySchema,
+    response: TenantSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
+  adminListAuditEvents: {
+    id: 'adminListAuditEvents',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/audit',
+    summary: 'List tenant audit log events with cursor pagination',
+    requiresIdempotencyKey: false,
+    requiredHeader: 'X-Tenant-Id',
+    query: CursorPaginationQuerySchema,
+    response: createCursorPageSchema(AuditEventSchema),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
+
+  // =========================================================================
+  // STOREFRONT ENDPOINTS (/api/store/:tenantSlug/...)
+  // =========================================================================
+  storefrontGetCatalog: {
+    id: 'storefrontGetCatalog',
+    group: 'storefront',
+    method: 'GET',
+    path: '/api/store/:tenantSlug/catalog',
+    summary: 'Get storefront tenant info, categories, and paginated active products',
+    requiresIdempotencyKey: false,
+    params: z.object({ tenantSlug: z.string().min(2) }),
+    query: CursorPaginationQuerySchema,
+    response: z.object({
+      tenant: TenantSchema,
+      categories: z.array(CategorySchema),
+      products: createCursorPageSchema(ProductSchema),
+    }),
+    responseStatus: 200,
+    errorStatuses: [404, 422, 500],
+  },
+  storefrontGetProduct: {
+    id: 'storefrontGetProduct',
+    group: 'storefront',
+    method: 'GET',
+    path: '/api/store/:tenantSlug/products/:productSlug',
+    summary: 'Get storefront product details and live variant availability by slug',
+    requiresIdempotencyKey: false,
+    params: z.object({ tenantSlug: z.string().min(2), productSlug: z.string().min(2) }),
+    response: z.object({
+      product: ProductSchema,
+      availability: z.record(z.string(), z.number().int().min(0)),
+    }),
+    responseStatus: 200,
+    errorStatuses: [404, 500],
+  },
+  storefrontAddCartItem: {
+    id: 'storefrontAddCartItem',
+    group: 'storefront',
+    method: 'POST',
+    path: '/api/store/:tenantSlug/cart/items',
+    summary: 'Reserve stock with timed reservation (expiresAt) and add item to storefront cart',
+    requiresIdempotencyKey: false,
+    params: z.object({ tenantSlug: z.string().min(2) }),
+    body: StorefrontCartAddItemBodySchema,
+    response: CartSchema,
+    responseStatus: 200,
+    errorStatuses: [404, 409, 422, 500],
+  },
+  storefrontCreateOrder: {
+    id: 'storefrontCreateOrder',
+    group: 'storefront',
+    method: 'POST',
+    path: '/api/store/:tenantSlug/orders',
+    summary: 'Create a customer order from cart (requires Idempotency-Key header)',
+    requiresIdempotencyKey: true,
+    params: z.object({ tenantSlug: z.string().min(2) }),
+    body: StorefrontCreateOrderBodySchema,
+    response: OrderSchema,
+    responseStatus: 201,
+    errorStatuses: [400, 404, 409, 422, 500],
+  },
+  storefrontInitiatePayment: {
+    id: 'storefrontInitiatePayment',
+    group: 'storefront',
+    method: 'POST',
+    path: '/api/store/:tenantSlug/payments',
+    summary: 'Initiate and capture order payment (requires Idempotency-Key header)',
+    requiresIdempotencyKey: true,
+    params: z.object({ tenantSlug: z.string().min(2) }),
+    body: StorefrontInitiatePaymentBodySchema,
+    response: PaymentSchema,
+    responseStatus: 201,
+    errorStatuses: [400, 404, 409, 422, 500],
+  },
+  storefrontTrackOrder: {
+    id: 'storefrontTrackOrder',
+    group: 'storefront',
+    method: 'GET',
+    path: '/api/store/:tenantSlug/orders/:orderId',
+    summary: 'Track order status and shipment details on the storefront',
+    requiresIdempotencyKey: false,
+    params: z.object({ tenantSlug: z.string().min(2), orderId: OrderIdSchema }),
+    response: StorefrontOrderTrackResponseSchema,
+    responseStatus: 200,
+    errorStatuses: [404, 500],
+  },
+} as const satisfies Record<string, EndpointDefinition>;
+
+export type ApiCatalogKey = keyof typeof API_CATALOG;
+
+export interface OpenApiDocument {
+  openapi: string;
+  info: {
+    title: string;
+    version: string;
+    description: string;
+  };
+  servers: Array<{ url: string; description: string }>;
+  tags: Array<{ name: string; description: string }>;
+  paths: Record<string, Record<string, unknown>>;
+  components: Record<string, unknown>;
+}
+
+/**
+ * Generates an OpenAPI 3.1.0 specification object directly from API_CATALOG.
+ */
+export function buildOpenApiDocument(): OpenApiDocument {
+  const paths: Record<string, Record<string, unknown>> = {};
+
+  for (const endpoint of Object.values(API_CATALOG) as EndpointDefinition[]) {
+    const openApiPath = endpoint.path.replace(/:([a-zA-Z0-9_]+)/g, '{$1}');
+    if (!paths[openApiPath]) {
+      paths[openApiPath] = {};
+    }
+
+    const parameters: Array<Record<string, unknown>> = [];
+    const pathParamMatches = [...endpoint.path.matchAll(/:([a-zA-Z0-9_]+)/g)];
+    for (const match of pathParamMatches) {
+      parameters.push({
+        name: match[1],
+        in: 'path',
+        required: true,
+        schema: { type: 'string' },
+      });
+    }
+
+    if (endpoint.requiredHeader) {
+      parameters.push({
+        name: endpoint.requiredHeader,
+        in: 'header',
+        required: true,
+        description: 'Active tenant ULID (`ten_...`) for strict multi-tenant isolation',
+        schema: { type: 'string', pattern: '^ten_[0-9A-HJKMNP-TV-Z]{26}$' },
+      });
+    }
+
+    if (endpoint.requiresIdempotencyKey) {
+      parameters.push({
+        name: 'Idempotency-Key',
+        in: 'header',
+        required: true,
+        description: 'Unique client idempotency key to prevent duplicate write operations',
+        schema: { type: 'string', minLength: 8, maxLength: 128 },
+      });
+    }
+
+    const responses: Record<string, unknown> = {
+      [String(endpoint.responseStatus)]: {
+        description: endpoint.summary,
+        content: {
+          'application/json': {
+            schema: { type: 'object' },
+          },
+        },
+      },
+    };
+
+    for (const status of endpoint.errorStatuses) {
+      responses[String(status)] = {
+        description: `HTTP ${status} Problem Details (RFC 9457)`,
+        content: {
+          'application/problem+json': {
+            schema: { $ref: '#/components/schemas/ProblemDetails' },
+          },
+        },
+      };
+    }
+
+    const operation: Record<string, unknown> = {
+      operationId: endpoint.id,
+      tags: [endpoint.group],
+      summary: endpoint.summary,
+      parameters,
+      responses,
+      ...(endpoint.body
+        ? {
+            requestBody: {
+              required: true,
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+          }
+        : {}),
+    };
+
+    paths[openApiPath][endpoint.method.toLowerCase()] = operation;
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Tezgah Multi-Tenant Commerce API',
+      version: '0.2.0',
+      description: `Single-source-of-truth OpenAPI 3.1 contract generated from @tezgah/contracts Zod catalog (error schema: ${ProblemDetailsSchema.description ?? 'RFC9457'}).`,
+    },
+    servers: [{ url: 'https://api.tezgah.app', description: 'Production & MSW Contract Base' }],
+    tags: [
+      { name: 'admin', description: 'Tenant Admin Operations API (/api/admin/...)' },
+      { name: 'storefront', description: 'Customer Storefront API (/api/store/:tenantSlug/...)' },
+    ],
+    paths,
+    components: {
+      schemas: {
+        Money: {
+          type: 'object',
+          required: ['amount', 'currency'],
+          properties: {
+            amount: {
+              type: 'integer',
+              description: 'Integer amount in minor units (kuruş / cents)',
+            },
+            currency: { type: 'string', enum: ['TRY', 'EUR', 'USD'] },
+          },
+        },
+        ProblemDetails: {
+          type: 'object',
+          required: ['type', 'title', 'status', 'detail', 'instance'],
+          properties: {
+            type: { type: 'string' },
+            title: { type: 'string' },
+            status: { type: 'integer' },
+            detail: { type: 'string' },
+            instance: { type: 'string' },
+            errors: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['field', 'message'],
+                properties: {
+                  field: { type: 'string' },
+                  message: { type: 'string' },
+                  code: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+}
