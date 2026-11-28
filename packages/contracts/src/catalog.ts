@@ -1,12 +1,16 @@
 import { z } from 'zod';
 import {
   AddressSchema,
+  AdminOrderDetailSchema,
   AuditEventSchema,
+  AuthSessionSchema,
   CarrierCodeSchema,
   CartSchema,
   CategorySchema,
   CustomerSchema,
+  DashboardPeriodSchema,
   DashboardSummarySchema,
+  DemoAccountItemSchema,
   InventoryLevelSchema,
   MembershipSchema,
   OrderSchema,
@@ -26,6 +30,7 @@ import {
   OrderIdSchema,
   PaymentIdSchema,
   ProductIdSchema,
+  TenantIdSchema,
   VariantIdSchema,
 } from './ids';
 import { MoneySchema } from './money';
@@ -41,12 +46,12 @@ export interface EndpointDefinition<
   TResponse extends z.ZodType = z.ZodType,
 > {
   id: string;
-  group: 'admin' | 'storefront';
+  group: 'auth' | 'admin' | 'storefront';
   method: HttpMethod;
   path: string;
   summary: string;
   requiresIdempotencyKey: boolean;
-  requiredHeader?: 'X-Tenant-Id';
+  requiresSessionCookie?: boolean;
   params?: TParams;
   query?: TQuery;
   body?: TBody;
@@ -55,7 +60,34 @@ export interface EndpointDefinition<
   errorStatuses: readonly (400 | 401 | 403 | 404 | 409 | 422 | 500)[];
 }
 
-/* Request & Response Schemas */
+/* Auth Request & Response Schemas */
+export const AuthLoginBodySchema = z.object({
+  email: z.email(),
+  password: z.string().min(4).max(128),
+});
+export type AuthLoginBody = z.infer<typeof AuthLoginBodySchema>;
+
+export const AuthSwitchTenantBodySchema = z.object({
+  tenantId: TenantIdSchema,
+});
+export type AuthSwitchTenantBody = z.infer<typeof AuthSwitchTenantBodySchema>;
+
+export const AuthLogoutResponseSchema = z.object({
+  ok: z.boolean(),
+});
+export type AuthLogoutResponse = z.infer<typeof AuthLogoutResponseSchema>;
+
+export const DemoAccountsResponseSchema = z.object({
+  items: z.array(DemoAccountItemSchema),
+});
+export type DemoAccountsResponse = z.infer<typeof DemoAccountsResponseSchema>;
+
+/* Admin Request & Response Schemas */
+export const DashboardQuerySchema = z.object({
+  period: DashboardPeriodSchema.default('30d'),
+});
+export type DashboardQuery = z.infer<typeof DashboardQuerySchema>;
+
 export const OrderTransitionBodySchema = z.object({
   toStatus: OrderStatusSchema,
   carrier: CarrierCodeSchema.optional(),
@@ -63,6 +95,26 @@ export const OrderTransitionBodySchema = z.object({
   note: z.string().max(400).optional(),
 });
 export type OrderTransitionBody = z.infer<typeof OrderTransitionBodySchema>;
+
+export const BulkOrderTransitionBodySchema = z.object({
+  orderIds: z.array(OrderIdSchema).min(1).max(100),
+  toStatus: OrderStatusSchema,
+});
+export type BulkOrderTransitionBody = z.infer<typeof BulkOrderTransitionBodySchema>;
+
+export const BulkOrderTransitionResponseSchema = z.object({
+  toStatus: OrderStatusSchema,
+  processedIds: z.array(OrderIdSchema),
+  skipped: z.array(
+    z.object({
+      orderId: OrderIdSchema,
+      orderNumber: z.string(),
+      fromStatus: OrderStatusSchema,
+      reason: z.string(),
+    }),
+  ),
+});
+export type BulkOrderTransitionResponse = z.infer<typeof BulkOrderTransitionResponseSchema>;
 
 export const VariantPriceUpdateBodySchema = z.object({
   price: MoneySchema,
@@ -93,6 +145,7 @@ export const UpdateTenantSettingsBodySchema = z.object({
 });
 export type UpdateTenantSettingsBody = z.infer<typeof UpdateTenantSettingsBodySchema>;
 
+/* Storefront Request & Response Schemas */
 export const StorefrontCartAddItemBodySchema = z.object({
   cartId: z.string().min(4).optional(),
   variantId: VariantIdSchema,
@@ -124,7 +177,71 @@ export type StorefrontOrderTrackResponse = z.infer<typeof StorefrontOrderTrackRe
 
 export const API_CATALOG = {
   // =========================================================================
-  // ADMIN ENDPOINTS (/api/admin/...)
+  // AUTH & SESSION ENDPOINTS (/api/auth/...)
+  // =========================================================================
+  authLogin: {
+    id: 'authLogin',
+    group: 'auth',
+    method: 'POST',
+    path: '/api/auth/login',
+    summary: 'Authenticate user and issue tezgah_session cookie with active tenant membership',
+    requiresIdempotencyKey: false,
+    body: AuthLoginBodySchema,
+    response: AuthSessionSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 422, 500],
+  },
+  authLogout: {
+    id: 'authLogout',
+    group: 'auth',
+    method: 'POST',
+    path: '/api/auth/logout',
+    summary: 'Invalidate current session and clear tezgah_session cookie',
+    requiresIdempotencyKey: false,
+    response: AuthLogoutResponseSchema,
+    responseStatus: 200,
+    errorStatuses: [500],
+  },
+  authGetSession: {
+    id: 'authGetSession',
+    group: 'auth',
+    method: 'GET',
+    path: '/api/auth/session',
+    summary: 'Resolve current authenticated user, active tenant, and role from session cookie',
+    requiresIdempotencyKey: false,
+    requiresSessionCookie: true,
+    response: AuthSessionSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 500],
+  },
+  authSwitchTenant: {
+    id: 'authSwitchTenant',
+    group: 'auth',
+    method: 'POST',
+    path: '/api/auth/switch-tenant',
+    summary:
+      'Switch active tenant in session (permitted only to tenants where user has membership)',
+    requiresIdempotencyKey: false,
+    requiresSessionCookie: true,
+    body: AuthSwitchTenantBodySchema,
+    response: AuthSessionSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 422, 500],
+  },
+  authListDemoAccounts: {
+    id: 'authListDemoAccounts',
+    group: 'auth',
+    method: 'GET',
+    path: '/api/auth/demo-accounts',
+    summary: 'List demo accounts across all 3 tenants (owner, admin, staff) for quick login',
+    requiresIdempotencyKey: false,
+    response: DemoAccountsResponseSchema,
+    responseStatus: 200,
+    errorStatuses: [500],
+  },
+
+  // =========================================================================
+  // ADMIN ENDPOINTS (/api/admin/... — tenant & role derived strictly from session)
   // =========================================================================
   adminDashboardSummary: {
     id: 'adminDashboardSummary',
@@ -133,7 +250,8 @@ export const API_CATALOG = {
     path: '/api/admin/dashboard',
     summary: 'Get tenant operations dashboard summary and period comparisons',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
+    query: DashboardQuerySchema,
     response: DashboardSummarySchema,
     responseStatus: 200,
     errorStatuses: [401, 403, 404, 500],
@@ -143,9 +261,9 @@ export const API_CATALOG = {
     group: 'admin',
     method: 'GET',
     path: '/api/admin/orders',
-    summary: 'List tenant orders with cursor pagination, status filter, and search',
+    summary: 'List tenant orders with cursor pagination, status filter, date range, and search',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     query: CursorPaginationQuerySchema,
     response: createCursorPageSchema(OrderSchema),
     responseStatus: 200,
@@ -156,11 +274,12 @@ export const API_CATALOG = {
     group: 'admin',
     method: 'GET',
     path: '/api/admin/orders/:orderId',
-    summary: 'Get order details by order ID (tenant-isolated)',
+    summary:
+      'Get order details with payments, refunds, shipments, and audit events (tenant-isolated)',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     params: z.object({ orderId: OrderIdSchema }),
-    response: OrderSchema,
+    response: AdminOrderDetailSchema,
     responseStatus: 200,
     errorStatuses: [401, 403, 404, 500],
   },
@@ -170,13 +289,26 @@ export const API_CATALOG = {
     method: 'POST',
     path: '/api/admin/orders/:orderId/transition',
     summary: 'Transition an order to its next state in the order state machine',
-    requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresIdempotencyKey: true,
+    requiresSessionCookie: true,
     params: z.object({ orderId: OrderIdSchema }),
     body: OrderTransitionBodySchema,
-    response: OrderSchema,
+    response: AdminOrderDetailSchema,
     responseStatus: 200,
     errorStatuses: [401, 403, 404, 409, 422, 500],
+  },
+  adminBulkTransitionOrders: {
+    id: 'adminBulkTransitionOrders',
+    group: 'admin',
+    method: 'POST',
+    path: '/api/admin/orders/bulk-transition',
+    summary: 'Bulk transition selected orders that satisfy the order state machine rules',
+    requiresIdempotencyKey: true,
+    requiresSessionCookie: true,
+    body: BulkOrderTransitionBodySchema,
+    response: BulkOrderTransitionResponseSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
   },
   adminListProducts: {
     id: 'adminListProducts',
@@ -185,7 +317,7 @@ export const API_CATALOG = {
     path: '/api/admin/products',
     summary: 'List tenant products and variants with cursor pagination',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     query: CursorPaginationQuerySchema,
     response: createCursorPageSchema(ProductSchema),
     responseStatus: 200,
@@ -198,7 +330,7 @@ export const API_CATALOG = {
     path: '/api/admin/products/:productId',
     summary: 'Get single product details by product ID (tenant-isolated)',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     params: z.object({ productId: ProductIdSchema }),
     response: ProductSchema,
     responseStatus: 200,
@@ -211,7 +343,7 @@ export const API_CATALOG = {
     path: '/api/admin/products/:productId/variants/:variantId/price',
     summary: 'Update variant price (restricted to owner and admin roles; staff receives 403)',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     params: z.object({ productId: ProductIdSchema, variantId: VariantIdSchema }),
     body: VariantPriceUpdateBodySchema,
     response: ProductSchema,
@@ -225,7 +357,7 @@ export const API_CATALOG = {
     path: '/api/admin/inventory',
     summary: 'List inventory levels (onHand, reserved, available) for tenant variants',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     query: CursorPaginationQuerySchema,
     response: createCursorPageSchema(InventoryLevelSchema),
     responseStatus: 200,
@@ -238,7 +370,7 @@ export const API_CATALOG = {
     path: '/api/admin/inventory/adjust',
     summary: 'Adjust on-hand inventory quantity and record audit event',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     body: InventoryAdjustBodySchema,
     response: InventoryLevelSchema,
     responseStatus: 200,
@@ -251,7 +383,7 @@ export const API_CATALOG = {
     path: '/api/admin/customers',
     summary: 'List tenant customers with cursor pagination and search',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     query: CursorPaginationQuerySchema,
     response: createCursorPageSchema(CustomerSchema),
     responseStatus: 200,
@@ -264,7 +396,7 @@ export const API_CATALOG = {
     path: '/api/admin/customers/:customerId',
     summary: 'Get customer details by ID (tenant-isolated)',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     params: z.object({ customerId: CustomerIdSchema }),
     response: CustomerSchema,
     responseStatus: 200,
@@ -277,7 +409,7 @@ export const API_CATALOG = {
     path: '/api/admin/payments',
     summary: 'List tenant payments with cursor pagination',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     query: CursorPaginationQuerySchema,
     response: createCursorPageSchema(PaymentSchema),
     responseStatus: 200,
@@ -290,7 +422,7 @@ export const API_CATALOG = {
     path: '/api/admin/refunds',
     summary: 'List tenant refunds with cursor pagination',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     query: CursorPaginationQuerySchema,
     response: createCursorPageSchema(RefundSchema),
     responseStatus: 200,
@@ -303,7 +435,7 @@ export const API_CATALOG = {
     path: '/api/admin/refunds',
     summary: 'Create an order refund (requires Idempotency-Key header)',
     requiresIdempotencyKey: true,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     body: CreateRefundBodySchema,
     response: RefundSchema,
     responseStatus: 201,
@@ -316,7 +448,7 @@ export const API_CATALOG = {
     path: '/api/admin/team',
     summary: 'List tenant team memberships and roles',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     response: z.object({ items: z.array(MembershipSchema) }),
     responseStatus: 200,
     errorStatuses: [401, 403, 500],
@@ -328,7 +460,7 @@ export const API_CATALOG = {
     path: '/api/admin/settings',
     summary: 'Get tenant configuration, theme, and VAT settings',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     response: TenantSchema,
     responseStatus: 200,
     errorStatuses: [401, 403, 404, 500],
@@ -340,7 +472,7 @@ export const API_CATALOG = {
     path: '/api/admin/settings',
     summary: 'Update tenant configuration (owner only)',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     body: UpdateTenantSettingsBodySchema,
     response: TenantSchema,
     responseStatus: 200,
@@ -353,7 +485,7 @@ export const API_CATALOG = {
     path: '/api/admin/audit',
     summary: 'List tenant audit log events with cursor pagination',
     requiresIdempotencyKey: false,
-    requiredHeader: 'X-Tenant-Id',
+    requiresSessionCookie: true,
     query: CursorPaginationQuerySchema,
     response: createCursorPageSchema(AuditEventSchema),
     responseStatus: 200,
@@ -486,16 +618,6 @@ export function buildOpenApiDocument(): OpenApiDocument {
       });
     }
 
-    if (endpoint.requiredHeader) {
-      parameters.push({
-        name: endpoint.requiredHeader,
-        in: 'header',
-        required: true,
-        description: 'Active tenant ULID (`ten_...`) for strict multi-tenant isolation',
-        schema: { type: 'string', pattern: '^ten_[0-9A-HJKMNP-TV-Z]{26}$' },
-      });
-    }
-
     if (endpoint.requiresIdempotencyKey) {
       parameters.push({
         name: 'Idempotency-Key',
@@ -534,6 +656,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       summary: endpoint.summary,
       parameters,
       responses,
+      ...(endpoint.requiresSessionCookie ? { security: [{ cookieAuth: [] }] } : {}),
       ...(endpoint.body
         ? {
             requestBody: {
@@ -555,16 +678,28 @@ export function buildOpenApiDocument(): OpenApiDocument {
     openapi: '3.1.0',
     info: {
       title: 'Tezgah Multi-Tenant Commerce API',
-      version: '0.2.0',
+      version: '0.3.0',
       description: `Single-source-of-truth OpenAPI 3.1 contract generated from @tezgah/contracts Zod catalog (error schema: ${ProblemDetailsSchema.description ?? 'RFC9457'}).`,
     },
     servers: [{ url: 'https://api.tezgah.app', description: 'Production & MSW Contract Base' }],
     tags: [
+      {
+        name: 'auth',
+        description: 'Session Cookie Authentication & Tenant Switching (/api/auth/...)',
+      },
       { name: 'admin', description: 'Tenant Admin Operations API (/api/admin/...)' },
       { name: 'storefront', description: 'Customer Storefront API (/api/store/:tenantSlug/...)' },
     ],
     paths,
     components: {
+      securitySchemes: {
+        cookieAuth: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'tezgah_session',
+          description: 'Session token resolving active user and tenant membership on server',
+        },
+      },
       schemas: {
         Money: {
           type: 'object',

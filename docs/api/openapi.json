@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tezgah Multi-Tenant Commerce API",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Single-source-of-truth OpenAPI 3.1 contract generated from @tezgah/contracts Zod catalog."
   },
   "servers": [
@@ -13,6 +13,10 @@
   ],
   "tags": [
     {
+      "name": "auth",
+      "description": "Session Cookie Authentication & Tenant Switching (/api/auth/...)"
+    },
+    {
       "name": "admin",
       "description": "Tenant Admin Operations API (/api/admin/...)"
     },
@@ -22,23 +26,272 @@
     }
   ],
   "paths": {
+    "/api/auth/login": {
+      "post": {
+        "operationId": "authLogin",
+        "tags": ["auth"],
+        "summary": "Authenticate user and issue tezgah_session cookie with active tenant membership",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Authenticate user and issue tezgah_session cookie with active tenant membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HTTP 422 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "authLogout",
+        "tags": ["auth"],
+        "summary": "Invalidate current session and clear tezgah_session cookie",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Invalidate current session and clear tezgah_session cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/session": {
+      "get": {
+        "operationId": "authGetSession",
+        "tags": ["auth"],
+        "summary": "Resolve current authenticated user, active tenant, and role from session cookie",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Resolve current authenticated user, active tenant, and role from session cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/auth/switch-tenant": {
+      "post": {
+        "operationId": "authSwitchTenant",
+        "tags": ["auth"],
+        "summary": "Switch active tenant in session (permitted only to tenants where user has membership)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Switch active tenant in session (permitted only to tenants where user has membership)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HTTP 422 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/demo-accounts": {
+      "get": {
+        "operationId": "authListDemoAccounts",
+        "tags": ["auth"],
+        "summary": "List demo accounts across all 3 tenants (owner, admin, staff) for quick login",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "List demo accounts across all 3 tenants (owner, admin, staff) for quick login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/dashboard": {
       "get": {
         "operationId": "adminDashboardSummary",
         "tags": ["admin"],
         "summary": "Get tenant operations dashboard summary and period comparisons",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "Get tenant operations dashboard summary and period comparisons",
@@ -90,29 +343,23 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/orders": {
       "get": {
         "operationId": "adminListOrders",
         "tags": ["admin"],
-        "summary": "List tenant orders with cursor pagination, status filter, and search",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "summary": "List tenant orders with cursor pagination, status filter, date range, and search",
+        "parameters": [],
         "responses": {
           "200": {
-            "description": "List tenant orders with cursor pagination, status filter, and search",
+            "description": "List tenant orders with cursor pagination, status filter, date range, and search",
             "content": {
               "application/json": {
                 "schema": {
@@ -161,14 +408,19 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/orders/{orderId}": {
       "get": {
         "operationId": "adminGetOrder",
         "tags": ["admin"],
-        "summary": "Get order details by order ID (tenant-isolated)",
+        "summary": "Get order details with payments, refunds, shipments, and audit events (tenant-isolated)",
         "parameters": [
           {
             "name": "orderId",
@@ -177,21 +429,11 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Get order details by order ID (tenant-isolated)",
+            "description": "Get order details with payments, refunds, shipments, and audit events (tenant-isolated)",
             "content": {
               "application/json": {
                 "schema": {
@@ -240,7 +482,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/orders/{orderId}/transition": {
@@ -258,13 +505,14 @@
             }
           },
           {
-            "name": "X-Tenant-Id",
+            "name": "Idempotency-Key",
             "in": "header",
             "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
+            "description": "Unique client idempotency key to prevent duplicate write operations",
             "schema": {
               "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -340,6 +588,98 @@
             }
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/orders/bulk-transition": {
+      "post": {
+        "operationId": "adminBulkTransitionOrders",
+        "tags": ["admin"],
+        "summary": "Bulk transition selected orders that satisfy the order state machine rules",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Unique client idempotency key to prevent duplicate write operations",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bulk transition selected orders that satisfy the order state machine rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HTTP 422 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 Problem Details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -357,18 +697,7 @@
         "operationId": "adminListProducts",
         "tags": ["admin"],
         "summary": "List tenant products and variants with cursor pagination",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "List tenant products and variants with cursor pagination",
@@ -420,7 +749,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/products/{productId}": {
@@ -435,16 +769,6 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
             }
           }
         ],
@@ -499,7 +823,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/products/{productId}/variants/{variantId}/price": {
@@ -522,16 +851,6 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
             }
           }
         ],
@@ -597,6 +916,11 @@
             }
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -614,18 +938,7 @@
         "operationId": "adminListInventory",
         "tags": ["admin"],
         "summary": "List inventory levels (onHand, reserved, available) for tenant variants",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "List inventory levels (onHand, reserved, available) for tenant variants",
@@ -677,7 +990,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/inventory/adjust": {
@@ -685,18 +1003,7 @@
         "operationId": "adminAdjustInventory",
         "tags": ["admin"],
         "summary": "Adjust on-hand inventory quantity and record audit event",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "Adjust on-hand inventory quantity and record audit event",
@@ -759,6 +1066,11 @@
             }
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -776,18 +1088,7 @@
         "operationId": "adminListCustomers",
         "tags": ["admin"],
         "summary": "List tenant customers with cursor pagination and search",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "List tenant customers with cursor pagination and search",
@@ -839,7 +1140,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/customers/{customerId}": {
@@ -854,16 +1160,6 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
             }
           }
         ],
@@ -918,7 +1214,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/payments": {
@@ -926,18 +1227,7 @@
         "operationId": "adminListPayments",
         "tags": ["admin"],
         "summary": "List tenant payments with cursor pagination",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "List tenant payments with cursor pagination",
@@ -989,7 +1279,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/refunds": {
@@ -997,18 +1292,7 @@
         "operationId": "adminListRefunds",
         "tags": ["admin"],
         "summary": "List tenant refunds with cursor pagination",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "List tenant refunds with cursor pagination",
@@ -1060,23 +1344,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       },
       "post": {
         "operationId": "adminCreateRefund",
         "tags": ["admin"],
         "summary": "Create an order refund (requires Idempotency-Key header)",
         "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          },
           {
             "name": "Idempotency-Key",
             "in": "header",
@@ -1171,6 +1450,11 @@
             }
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1188,18 +1472,7 @@
         "operationId": "adminListTeam",
         "tags": ["admin"],
         "summary": "List tenant team memberships and roles",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "List tenant team memberships and roles",
@@ -1241,7 +1514,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/admin/settings": {
@@ -1249,18 +1527,7 @@
         "operationId": "adminGetSettings",
         "tags": ["admin"],
         "summary": "Get tenant configuration, theme, and VAT settings",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "Get tenant configuration, theme, and VAT settings",
@@ -1312,24 +1579,18 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       },
       "patch": {
         "operationId": "adminUpdateSettings",
         "tags": ["admin"],
         "summary": "Update tenant configuration (owner only)",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "Update tenant configuration (owner only)",
@@ -1382,6 +1643,11 @@
             }
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1399,18 +1665,7 @@
         "operationId": "adminListAuditEvents",
         "tags": ["admin"],
         "summary": "List tenant audit log events with cursor pagination",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "Active tenant ULID (`ten_...`) for strict multi-tenant isolation",
-            "schema": {
-              "type": "string",
-              "pattern": "^ten_[0-9A-HJKMNP-TV-Z]{26}$"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "List tenant audit log events with cursor pagination",
@@ -1462,7 +1717,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/store/{tenantSlug}/catalog": {
@@ -1919,6 +2179,14 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "tezgah_session",
+        "description": "Session token resolving active user and tenant membership on server"
+      }
+    },
     "schemas": {
       "Money": {
         "type": "object",

@@ -510,8 +510,29 @@ export const MetricComparisonSchema = z.object({
 });
 export type MetricComparison = z.infer<typeof MetricComparisonSchema>;
 
+export const DashboardPeriodSchema = z.enum(['7d', '30d', '90d', '12m']);
+export type DashboardPeriod = z.infer<typeof DashboardPeriodSchema>;
+
+export const DashboardRevenuePointSchema = z.object({
+  label: z.string().min(1),
+  amountMinor: z.number().int().min(0),
+});
+export type DashboardRevenuePoint = z.infer<typeof DashboardRevenuePointSchema>;
+
+export const DashboardLowStockItemSchema = z.object({
+  variantId: VariantIdSchema,
+  productId: ProductIdSchema,
+  productTitle: z.string().min(1),
+  variantTitle: z.string().min(1),
+  sku: z.string().min(2),
+  available: z.number().int().min(0),
+  lowStockThreshold: z.number().int().min(0),
+});
+export type DashboardLowStockItem = z.infer<typeof DashboardLowStockItemSchema>;
+
 export const DashboardSummarySchema = z.object({
   tenantId: TenantIdSchema,
+  period: DashboardPeriodSchema.default('30d'),
   periodLabel: z.string().min(2),
   currency: CurrencyCodeSchema,
   revenue: z.object({
@@ -527,8 +548,57 @@ export const DashboardSummarySchema = z.object({
   }),
   lowStockCount: MetricComparisonSchema,
   statusBreakdown: z.record(OrderStatusSchema, z.number().int().min(0)),
+  revenueSeries: z.array(DashboardRevenuePointSchema).default([]),
+  recentOrders: z.array(OrderSchema).default([]),
+  lowStockItems: z.array(DashboardLowStockItemSchema).default([]),
+  totalOrdersCount: z.number().int().min(0).default(0),
+  totalProductsCount: z.number().int().min(0).default(0),
 });
 export type DashboardSummary = z.infer<typeof DashboardSummarySchema>;
+
+/* ==========================================================================
+   9.5. AUTHENTICATION & SESSION (COOKIE-BASED MULTI-TENANT MEMBERSHIP)
+   ========================================================================== */
+export const SessionMembershipItemSchema = z.object({
+  tenantId: TenantIdSchema,
+  tenantSlug: z.string().min(2),
+  tenantName: z.string().min(2),
+  role: RoleSchema,
+  title: z.string().min(2),
+  defaultCurrency: CurrencyCodeSchema,
+  defaultLocale: LocaleSchema,
+  theme: TenantThemeConfigSchema,
+});
+export type SessionMembershipItem = z.infer<typeof SessionMembershipItemSchema>;
+
+export const AuthSessionSchema = z.object({
+  user: UserSchema,
+  activeTenant: TenantSchema,
+  role: RoleSchema,
+  title: z.string().min(2),
+  memberships: z.array(SessionMembershipItemSchema).min(1),
+});
+export type AuthSession = z.infer<typeof AuthSessionSchema>;
+
+export const DemoAccountItemSchema = z.object({
+  email: z.email(),
+  fullName: z.string().min(2),
+  passwordHint: z.string().min(4),
+  tenantId: TenantIdSchema,
+  tenantName: z.string().min(2),
+  tenantSlug: z.string().min(2),
+  role: RoleSchema,
+  title: z.string().min(2),
+});
+export type DemoAccountItem = z.infer<typeof DemoAccountItemSchema>;
+
+export const AdminOrderDetailSchema = OrderSchema.extend({
+  payments: z.array(PaymentSchema).default([]),
+  refunds: z.array(RefundSchema).default([]),
+  shipments: z.array(ShipmentSchema).default([]),
+  auditEvents: z.array(AuditEventSchema).default([]),
+});
+export type AdminOrderDetail = z.infer<typeof AdminOrderDetailSchema>;
 
 /* ==========================================================================
    10. REALISTIC DOMAIN EXAMPLES (NO LOREM IPSUM / NO JOHN DOE)
