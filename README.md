@@ -62,3 +62,4 @@ Giriş ekranında (`/login`), aşağıdaki 3 mağazanın sahip (owner), yönetic
 - [RAPOR-01d · Tasarım inceleme düzeltmeleri](docs/reports/RAPOR-01d.md)
 - [RAPOR-02 · API sözleşmeleri (contracts) ve gerçekçi sahte veri (mocks)](docs/reports/RAPOR-02.md)
 - [RAPOR-03 · Admin uygulaması: giriş, uygulama kabuğu, dashboard ve siparişler](docs/reports/RAPOR-03.md)
+- [RAPOR-04 · Admin: ürünler, varyantlar ve stok yönetimi](docs/reports/RAPOR-04.md)
