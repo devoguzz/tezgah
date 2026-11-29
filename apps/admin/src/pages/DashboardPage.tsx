@@ -170,14 +170,20 @@ export function DashboardPage({
               trendSentiment="positive-is-good"
               locale={locale}
             />
-            <StatCard
-              label={t('dashboard.stat.lowStock')}
-              value={formatNumber(summary.lowStockCount.current, locale)}
-              changePercent={summary.lowStockCount.changePercent}
-              changeLabel={t('dashboard.stat.vsPrevious')}
-              trendSentiment="negative-is-good"
-              locale={locale}
-            />
+            <RouterLink
+              to="/inventory"
+              search={{ status: 'low' }}
+              className="block rounded-[var(--tz-radius-default)] focus-visible:outline-2 focus-visible:outline-[var(--tz-border-focus)] hover:opacity-95"
+            >
+              <StatCard
+                label={t('dashboard.stat.lowStock')}
+                value={formatNumber(summary.lowStockCount.current, locale)}
+                changePercent={summary.lowStockCount.changePercent}
+                changeLabel={t('dashboard.stat.vsPrevious')}
+                trendSentiment="negative-is-good"
+                locale={locale}
+              />
+            </RouterLink>
           </div>
 
           {/* Revenue Line Chart & Status Breakdown Bar Chart */}
@@ -294,6 +300,15 @@ export function DashboardPage({
               <Card
                 title={t('dashboard.lowStock.title')}
                 subtitle={t('dashboard.lowStock.subtitle')}
+                headerAction={
+                  <RouterLink
+                    to="/inventory"
+                    search={{ status: 'low' }}
+                    className="tz-text-xs font-[var(--tz-weight-semibold)] text-[var(--tz-accent-10)] hover:underline"
+                  >
+                    {t('dashboard.lowStock.viewAll')}
+                  </RouterLink>
+                }
               >
                 {summary.lowStockItems.length === 0 ? (
                   <EmptyState
@@ -308,9 +323,13 @@ export function DashboardPage({
                         className="py-[var(--tz-space-3)] first:pt-0 last:pb-0 flex items-start justify-between gap-[var(--tz-space-3)]"
                       >
                         <div className="flex flex-col gap-[var(--tz-space-0-5)] min-w-0">
-                          <span className="tz-text-sm font-[var(--tz-weight-medium)] text-[var(--tz-text-primary)] line-clamp-2">
+                          <RouterLink
+                            to="/inventory"
+                            search={{ status: 'low' }}
+                            className="tz-text-sm font-[var(--tz-weight-medium)] text-[var(--tz-accent-10)] hover:underline line-clamp-2"
+                          >
                             {item.productTitle}
-                          </span>
+                          </RouterLink>
                           <span className="tz-text-xs text-[var(--tz-text-secondary)]">
                             {item.variantTitle} · <span className="font-mono">{item.sku}</span>
                           </span>
