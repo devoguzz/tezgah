@@ -70,6 +70,7 @@ export const PermissionActionSchema = z.enum([
   'product:read',
   'product:write',
   'product:price:update',
+  'product:delete',
   'inventory:read',
   'inventory:adjust',
   'order:read',
@@ -89,6 +90,7 @@ export const ROLE_PERMISSION_TABLE: Record<Role, ReadonlySet<PermissionAction>> 
     'product:read',
     'product:write',
     'product:price:update',
+    'product:delete',
     'inventory:read',
     'inventory:adjust',
     'order:read',
@@ -117,6 +119,7 @@ export const ROLE_PERMISSION_TABLE: Record<Role, ReadonlySet<PermissionAction>> 
   ]),
   staff: new Set<PermissionAction>([
     'product:read',
+    'product:write',
     'inventory:read',
     'inventory:adjust',
     'order:read',
@@ -163,12 +166,28 @@ export const CategorySchema = z.object({
 });
 export type Category = z.infer<typeof CategorySchema>;
 
+export const ProductImageSchema = z.object({
+  id: z.string().min(2),
+  url: z.string().min(1),
+  alt: z.string().min(1).max(200),
+  isPrimary: z.boolean().default(false),
+  position: z.number().int().min(0).default(0),
+});
+export type ProductImage = z.infer<typeof ProductImageSchema>;
+
+export const ProductOptionSchema = z.object({
+  name: z.string().min(1).max(60),
+  values: z.array(z.string().min(1).max(60)).min(1).max(20),
+});
+export type ProductOption = z.infer<typeof ProductOptionSchema>;
+
 export const VariantSchema = z.object({
   id: VariantIdSchema,
   tenantId: TenantIdSchema,
   productId: ProductIdSchema,
   sku: z.string().min(3).max(48),
   title: z.string().min(1).max(120),
+  optionValues: z.record(z.string(), z.string()).optional(),
   price: MoneySchema,
   compareAtPrice: MoneySchema.optional(),
   secondaryPrice: MoneySchema.optional(),
@@ -180,6 +199,32 @@ export type Variant = z.infer<typeof VariantSchema>;
 export const ProductStatusSchema = z.enum(['active', 'draft', 'archived']);
 export type ProductStatus = z.infer<typeof ProductStatusSchema>;
 
+export const StockStatusSchema = z.enum(['in_stock', 'low', 'out_of_stock']);
+export type StockStatus = z.infer<typeof StockStatusSchema>;
+
+export function computeVariantStockStatus(
+  available: number,
+  lowStockThreshold: number,
+): StockStatus {
+  if (available <= 0) return 'out_of_stock';
+  if (available <= lowStockThreshold) return 'low';
+  return 'in_stock';
+}
+
+export function computeProductStockStatus(
+  levels: ReadonlyArray<{ available: number; lowStockThreshold: number }>,
+): { totalAvailable: number; stockStatus: StockStatus } {
+  const totalAvailable = levels.reduce((sum, lvl) => sum + lvl.available, 0);
+  if (levels.length === 0 || totalAvailable <= 0) {
+    return { totalAvailable: 0, stockStatus: 'out_of_stock' };
+  }
+  const hasLowVariant = levels.some((lvl) => lvl.available <= lvl.lowStockThreshold);
+  return {
+    totalAvailable,
+    stockStatus: hasLowVariant ? 'low' : 'in_stock',
+  };
+}
+
 export const ProductSchema = z.object({
   id: ProductIdSchema,
   tenantId: TenantIdSchema,
@@ -190,31 +235,54 @@ export const ProductSchema = z.object({
   status: ProductStatusSchema,
   vatRatePercent: z.number().min(0).max(100),
   originRegion: z.string().min(2).max(100),
+  images: z.array(ProductImageSchema).default([]),
+  options: z.array(ProductOptionSchema).default([]),
   variants: z.array(VariantSchema).min(1),
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
 });
 export type Product = z.infer<typeof ProductSchema>;
 
+export const AdminProductListItemSchema = ProductSchema.extend({
+  categoryName: z.string().optional(),
+  totalAvailable: z.number().int().min(0).default(0),
+  stockStatus: StockStatusSchema.default('in_stock'),
+});
+export type AdminProductListItem = z.infer<typeof AdminProductListItemSchema>;
+
 /* ==========================================================================
    4. INVENTORY LEVEL & STOCK RESERVATION
    ========================================================================== */
-export const InventoryLevelSchema = z
-  .object({
-    tenantId: TenantIdSchema,
-    variantId: VariantIdSchema,
-    sku: z.string().min(3),
-    onHand: z.number().int().min(0),
-    reserved: z.number().int().min(0),
-    available: z.number().int().min(0),
-    lowStockThreshold: z.number().int().min(0),
-    updatedAt: IsoUtcTimestampSchema,
-  })
-  .refine((lvl) => lvl.available === lvl.onHand - lvl.reserved, {
+export const BaseInventoryLevelSchema = z.object({
+  tenantId: TenantIdSchema,
+  variantId: VariantIdSchema,
+  sku: z.string().min(3),
+  onHand: z.number().int().min(0),
+  reserved: z.number().int().min(0),
+  available: z.number().int().min(0),
+  lowStockThreshold: z.number().int().min(0),
+  updatedAt: IsoUtcTimestampSchema,
+});
+
+export const InventoryLevelSchema = BaseInventoryLevelSchema.refine(
+  (lvl) => lvl.available === lvl.onHand - lvl.reserved,
+  {
     error: 'Inventory available count must equal onHand minus reserved',
     path: ['available'],
-  });
+  },
+);
 export type InventoryLevel = z.infer<typeof InventoryLevelSchema>;
+
+export const AdminInventoryItemSchema = BaseInventoryLevelSchema.extend({
+  productId: ProductIdSchema.optional(),
+  productTitle: z.string().optional(),
+  variantTitle: z.string().optional(),
+  stockStatus: StockStatusSchema.default('in_stock'),
+}).refine((lvl) => lvl.available === lvl.onHand - lvl.reserved, {
+  error: 'Inventory available count must equal onHand minus reserved',
+  path: ['available'],
+});
+export type AdminInventoryItem = z.infer<typeof AdminInventoryItemSchema>;
 
 export const StockReservationSchema = z.object({
   id: z.string().min(4),
@@ -226,6 +294,14 @@ export const StockReservationSchema = z.object({
   createdAt: IsoUtcTimestampSchema,
 });
 export type StockReservation = z.infer<typeof StockReservationSchema>;
+
+export const AdminStockReservationItemSchema = StockReservationSchema.extend({
+  sku: z.string().min(2),
+  productId: ProductIdSchema,
+  productTitle: z.string().min(1),
+  variantTitle: z.string().min(1),
+});
+export type AdminStockReservationItem = z.infer<typeof AdminStockReservationItemSchema>;
 
 /* ==========================================================================
    5. CUSTOMER & ADDRESS (TR & EU SUPPORT)
@@ -553,6 +629,7 @@ export const DashboardSummarySchema = z.object({
   lowStockItems: z.array(DashboardLowStockItemSchema).default([]),
   totalOrdersCount: z.number().int().min(0).default(0),
   totalProductsCount: z.number().int().min(0).default(0),
+  totalVariantsCount: z.number().int().min(0).default(0),
 });
 export type DashboardSummary = z.infer<typeof DashboardSummarySchema>;
 
