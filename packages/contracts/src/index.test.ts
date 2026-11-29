@@ -47,6 +47,8 @@ import {
   buildOpenApiDocument,
   can,
   canTransition,
+  computeProductStockStatus,
+  computeVariantStockStatus,
   createCursorPageSchema,
   createMoney,
   createPrefixedUlid,
@@ -308,13 +310,38 @@ describe('@tezgah/contracts', () => {
 
     it('enforces RBAC permission matrix via can(role, action)', () => {
       expect(can('owner', 'product:price:update')).toBe(true);
+      expect(can('owner', 'product:delete')).toBe(true);
       expect(can('owner', 'tenant:settings:update')).toBe(true);
       expect(can('admin', 'product:price:update')).toBe(true);
+      expect(can('admin', 'product:delete')).toBe(false);
       expect(can('admin', 'tenant:settings:update')).toBe(false);
+      expect(can('staff', 'product:write')).toBe(true);
       expect(can('staff', 'product:price:update')).toBe(false);
+      expect(can('staff', 'product:delete')).toBe(false);
       expect(can('staff', 'payment:refund')).toBe(false);
       expect(can('staff', 'order:transition')).toBe(true);
       expect(can('staff', 'inventory:adjust')).toBe(true);
+
+      expect(computeVariantStockStatus(0, 12)).toBe('out_of_stock');
+      expect(computeVariantStockStatus(5, 12)).toBe('low');
+      expect(computeVariantStockStatus(25, 12)).toBe('in_stock');
+
+      expect(computeProductStockStatus([])).toEqual({
+        totalAvailable: 0,
+        stockStatus: 'out_of_stock',
+      });
+      expect(
+        computeProductStockStatus([
+          { available: 20, lowStockThreshold: 12 },
+          { available: 4, lowStockThreshold: 12 },
+        ]),
+      ).toEqual({ totalAvailable: 24, stockStatus: 'low' });
+      expect(
+        computeProductStockStatus([
+          { available: 20, lowStockThreshold: 12 },
+          { available: 15, lowStockThreshold: 12 },
+        ]),
+      ).toEqual({ totalAvailable: 35, stockStatus: 'in_stock' });
     });
 
     it('validates every allowed and disallowed transition in the 7x7 order state machine matrix', () => {

@@ -16,6 +16,7 @@ import {
   type Payment,
   type PaymentProvider,
   type Product,
+  type ProductStatus,
   type Refund,
   type RefundReason,
   type Shipment,
@@ -778,6 +779,17 @@ export function generateDeterministicSeed(seed = 20261128): MockDatabaseSnapshot
           return variant;
         });
 
+        const productStatus: ProductStatus =
+          idx === base.titles.length - 1 && base.catSlug.length % 2 === 0
+            ? 'draft'
+            : idx === base.titles.length - 2 && base.catSlug.length % 2 === 1
+              ? 'archived'
+              : 'active';
+
+        const primarySku = prdVariants[0]?.sku ?? base.prefix;
+        const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="12" fill="#eef1f5"/><rect x="16" y="16" width="64" height="44" rx="6" fill="#d8e0ea"/><text x="48" y="78" text-anchor="middle" font-family="monospace" font-size="10" fill="#495057">${primarySku}</text></svg>`;
+        const thumbnailDataUri = `data:image/svg+xml;utf8,${encodeURIComponent(svgMarkup)}`;
+
         const product: Product = {
           id: prdId,
           tenantId: tenant.id,
@@ -785,10 +797,30 @@ export function generateDeterministicSeed(seed = 20261128): MockDatabaseSnapshot
           slug,
           title,
           description: `${title} — ${tenant.name} kalite standartlarıyla doğrudan üreticiden tedarik edilmiş, parti numarası izlenebilir orijinal ürün.`,
-          status: 'active',
+          status: productStatus,
           vatRatePercent: base.vat,
           originRegion: cfg.isGerman ? 'Anatolia / Berlin Cold Chain' : 'Anadolu / Türkiye',
-          variants: prdVariants,
+          images: [
+            {
+              id: `img-${prdId}-1`,
+              url: thumbnailDataUri,
+              alt: title,
+              isPrimary: true,
+              position: 0,
+            },
+          ],
+          options: [
+            {
+              name: cfg.isGerman ? 'Packung' : 'Ambalaj',
+              values: prdVariants.map((v) => v.title),
+            },
+          ],
+          variants: prdVariants.map((v) => ({
+            ...v,
+            optionValues: {
+              [cfg.isGerman ? 'Packung' : 'Ambalaj']: v.title,
+            },
+          })),
           createdAt,
           updatedAt: createdAt,
         };
@@ -798,8 +830,13 @@ export function generateDeterministicSeed(seed = 20261128): MockDatabaseSnapshot
 
         for (const v of prdVariants) {
           const isLowStock = rng() < 0.1;
-          const onHand = isLowStock ? Math.floor(rng() * 8) + 2 : Math.floor(rng() * 140) + 25;
-          const reserved = isLowStock ? 0 : Math.floor(rng() * 5);
+          const isOutOfStock = tenantProducts.length === 7 && v === prdVariants[0];
+          const onHand = isOutOfStock
+            ? 0
+            : isLowStock
+              ? Math.floor(rng() * 8) + 2
+              : Math.floor(rng() * 140) + 25;
+          const reserved = isOutOfStock || isLowStock ? 0 : Math.floor(rng() * 5);
           const inv: InventoryLevel = {
             tenantId: tenant.id,
             variantId: v.id,
@@ -812,6 +849,24 @@ export function generateDeterministicSeed(seed = 20261128): MockDatabaseSnapshot
           };
           inventoryLevels.push(inv);
           tenantVariants.push({ product, variant: v, inventory: inv });
+
+          if (
+            reserved > 0 &&
+            tenantProducts.length >= 3 &&
+            tenantProducts.length <= 8 &&
+            reservations.filter((r) => r.tenantId === tenant.id).length < 6
+          ) {
+            const minutesLeft = 28 + (tenantProducts.length % 17);
+            reservations.push({
+              id: `res_${v.id.slice(4, 18)}`,
+              tenantId: tenant.id,
+              cartId: `crt_${tenant.slug.slice(0, 3)}_${tenantProducts.length}`,
+              variantId: v.id,
+              quantity: reserved,
+              createdAt: toIsoUtcString(SEED_ANCHOR_MS - 4 * 60 * 1000),
+              expiresAt: toIsoUtcString(SEED_ANCHOR_MS + minutesLeft * 60 * 1000),
+            });
+          }
         }
       }
     }
@@ -1090,6 +1145,29 @@ export function generateDeterministicSeed(seed = 20261128): MockDatabaseSnapshot
         after: { productsCount: tenantProducts.length, ordersCount: cfg.ordersTarget },
         createdAt: tenant.createdAt,
       });
+
+      // Add initial inventory audit events for recent variants so Stock History Timeline is rich
+      for (const tv of tenantVariants.slice(0, 12)) {
+        auditEvents.push({
+          id: nextId('evt'),
+          tenantId: tenant.id,
+          actorUserId: leadUser.id,
+          actorName: leadUser.fullName,
+          actorRole: 'owner',
+          entityType: 'inventory',
+          entityId: tv.variant.id,
+          action: 'inventory.initialized',
+          before: null,
+          after: {
+            onHand: tv.inventory.onHand,
+            reserved: tv.inventory.reserved,
+            available: tv.inventory.available,
+            reasonCode: 'restock',
+            reason: 'Dönem başı depo sayımı',
+          },
+          createdAt: tv.inventory.updatedAt,
+        });
+      }
 
       // Add initial order audit events for recent orders so Order Detail Timeline is rich
       const tenantOrders = orders.filter((o) => o.tenantId === tenant.id).slice(0, 40);

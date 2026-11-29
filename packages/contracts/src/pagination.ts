@@ -10,6 +10,8 @@ export const CursorPaginationQuerySchema = z.object({
   sortDir: SortDirectionSchema.default('desc'),
   search: z.string().trim().optional(),
   status: z.string().trim().optional(),
+  categoryId: z.string().trim().optional(),
+  stockStatus: z.string().trim().optional(),
   dateFrom: z.string().trim().optional(),
   dateTo: z.string().trim().optional(),
   entityId: z.string().trim().optional(),

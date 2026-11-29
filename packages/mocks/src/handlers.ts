@@ -3,6 +3,8 @@ import {
   AuthLoginBodySchema,
   AuthSwitchTenantBodySchema,
   BulkOrderTransitionBodySchema,
+  BulkProductStatusBodySchema,
+  CheckProductSlugQuerySchema,
   CreateRefundBodySchema,
   CursorPaginationQuerySchema,
   DashboardPeriodSchema,
@@ -11,29 +13,40 @@ import {
   StorefrontCartAddItemBodySchema,
   StorefrontCreateOrderBodySchema,
   StorefrontInitiatePaymentBodySchema,
+  UpdateInventoryThresholdBodySchema,
   UpdateTenantSettingsBodySchema,
+  UpsertProductBodySchema,
   VariantPriceUpdateBodySchema,
   can,
   canTransition,
+  computeProductStockStatus,
+  computeVariantStockStatus,
   createMoney,
   createProblemDetails,
   paginateWithCursor,
   toIsoUtcString,
   zodIssuesToProblemDetails,
+  type AdminInventoryItem,
   type AdminOrderDetail,
+  type AdminProductListItem,
+  type AdminStockReservationItem,
   type BulkOrderTransitionResponse,
   type CartLine,
+  type InventoryLevel,
   type Order,
   type OrderId,
   type OrderLine,
   type Payment,
   type PermissionAction,
   type ProblemDetails,
+  type Product,
+  type ProductId,
   type Refund,
   type Role,
   type Tenant,
   type TenantId,
   type User,
+  type Variant,
 } from '@tezgah/contracts';
 import { DEMO_DEFAULT_PASSWORD, MockCommerceStore, SESSION_COOKIE_NAME, mockStore } from './store';
 
@@ -203,6 +216,40 @@ function enrichOrderDetail(store: MockCommerceStore, order: Order): AdminOrderDe
     auditEvents: store.db.auditEvents.filter(
       (e) => e.tenantId === order.tenantId && e.entityId === order.id,
     ),
+  };
+}
+
+function enrichProductListItem(store: MockCommerceStore, product: Product): AdminProductListItem {
+  const category = store.db.categories.find(
+    (c) => c.tenantId === product.tenantId && c.id === product.categoryId,
+  );
+  const levels = product.variants
+    .map((v) =>
+      store.db.inventoryLevels.find(
+        (lvl) => lvl.tenantId === product.tenantId && lvl.variantId === v.id,
+      ),
+    )
+    .filter((lvl): lvl is InventoryLevel => lvl !== undefined);
+
+  const { totalAvailable, stockStatus } = computeProductStockStatus(levels);
+  return {
+    ...product,
+    ...(category ? { categoryName: category.name } : {}),
+    totalAvailable,
+    stockStatus,
+  };
+}
+
+function enrichInventoryItem(store: MockCommerceStore, inv: InventoryLevel): AdminInventoryItem {
+  const product = store.db.products.find(
+    (p) => p.tenantId === inv.tenantId && p.variants.some((v) => v.id === inv.variantId),
+  );
+  const variant = product?.variants.find((v) => v.id === inv.variantId);
+  return {
+    ...inv,
+    ...(product ? { productId: product.id, productTitle: product.title } : {}),
+    ...(variant ? { variantTitle: variant.title } : {}),
+    stockStatus: computeVariantStockStatus(inv.available, inv.lowStockThreshold),
   };
 }
 
@@ -616,6 +663,37 @@ export function createMockHandlers(store: MockCommerceStore = mockStore) {
     ),
 
     http.get(
+      '*/api/admin/categories',
+      withAdminAuth(store, 'product:read', (ctx) => {
+        const items = store.db.categories.filter((c) => c.tenantId === ctx.tenantId);
+        return HttpResponse.json({ items });
+      }),
+    ),
+
+    http.get(
+      '*/api/admin/products/check-slug',
+      withAdminAuth(store, 'product:read', (ctx) => {
+        const parsedQuery = CheckProductSlugQuerySchema.safeParse({
+          slug: ctx.url.searchParams.get('slug') ?? '',
+          excludeProductId: ctx.url.searchParams.get('excludeProductId') || undefined,
+        });
+        if (!parsedQuery.success) {
+          return problemResponse(
+            zodIssuesToProblemDetails(parsedQuery.error.issues, ctx.url.pathname),
+          );
+        }
+        const normalizedSlug = parsedQuery.data.slug.toLowerCase();
+        const exists = store.db.products.some(
+          (p) =>
+            p.tenantId === ctx.tenantId &&
+            p.slug.toLowerCase() === normalizedSlug &&
+            p.id !== parsedQuery.data.excludeProductId,
+        );
+        return HttpResponse.json({ slug: normalizedSlug, available: !exists });
+      }),
+    ),
+
+    http.get(
       '*/api/admin/products',
       withAdminAuth(store, 'product:read', (ctx) => {
         if (ctx.isEmptyScenario) {
@@ -623,19 +701,295 @@ export function createMockHandlers(store: MockCommerceStore = mockStore) {
         }
 
         const q = parseQuery(ctx.url);
-        let filtered = store.db.products.filter((p) => p.tenantId === ctx.tenantId);
-        if (q.data?.search) {
+        if (!q.success) {
+          return problemResponse(zodIssuesToProblemDetails(q.error.issues, ctx.url.pathname));
+        }
+
+        let enriched = store.db.products
+          .filter((p) => p.tenantId === ctx.tenantId)
+          .map((p) => enrichProductListItem(store, p));
+
+        if (q.data.categoryId) {
+          enriched = enriched.filter((p) => p.categoryId === q.data.categoryId);
+        }
+
+        if (q.data.status) {
+          const statuses = q.data.status
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          enriched = enriched.filter((p) => statuses.includes(p.status));
+        }
+
+        if (q.data.stockStatus) {
+          const stockStatuses = q.data.stockStatus
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          enriched = enriched.filter((p) => stockStatuses.includes(p.stockStatus));
+        }
+
+        if (q.data.search) {
           const needle = q.data.search.toLowerCase();
-          filtered = filtered.filter(
+          enriched = enriched.filter(
             (p) =>
               p.title.toLowerCase().includes(needle) ||
+              p.slug.toLowerCase().includes(needle) ||
               p.variants.some((v) => v.sku.toLowerCase().includes(needle)),
           );
         }
 
+        if (q.data.sortBy === 'title') {
+          enriched = [...enriched].sort((a, b) =>
+            q.data.sortDir === 'asc'
+              ? a.title.localeCompare(b.title, 'tr')
+              : b.title.localeCompare(a.title, 'tr'),
+          );
+        } else if (q.data.sortBy === 'price') {
+          const minPrice = (p: AdminProductListItem) =>
+            Math.min(...p.variants.map((v) => v.price.amount));
+          enriched = [...enriched].sort((a, b) =>
+            q.data.sortDir === 'asc' ? minPrice(a) - minPrice(b) : minPrice(b) - minPrice(a),
+          );
+        } else if (q.data.sortBy === 'stock') {
+          enriched = [...enriched].sort((a, b) =>
+            q.data.sortDir === 'asc'
+              ? a.totalAvailable - b.totalAvailable
+              : b.totalAvailable - a.totalAvailable,
+          );
+        } else if (q.data.sortDir === 'asc') {
+          enriched = [...enriched].reverse();
+        }
+
         return HttpResponse.json(
-          paginateWithCursor(filtered, { cursor: q.data?.cursor, limit: q.data?.limit }),
+          paginateWithCursor(enriched, { cursor: q.data.cursor, limit: q.data.limit }),
         );
+      }),
+    ),
+
+    http.post(
+      '*/api/admin/products',
+      withAdminAuth(store, 'product:price:update', async (ctx, { request }) => {
+        const idemKey = request.headers.get('idempotency-key');
+        if (!idemKey || idemKey.trim().length < 8) {
+          return problemResponse(
+            createProblemDetails({
+              type: 'https://tezgah.app/problems/missing-idempotency-key',
+              title: 'Missing Idempotency-Key Header',
+              status: 400,
+              detail: 'Product creation requires an Idempotency-Key header (min 8 chars).',
+              instance: ctx.url.pathname,
+            }),
+          );
+        }
+
+        const cacheKey = `product-create:${ctx.tenantId}:${idemKey}`;
+        const cached = store.idempotencyCache.get(cacheKey);
+        if (cached) {
+          return HttpResponse.json(cached.body, { status: cached.status });
+        }
+
+        const parsedBody = UpsertProductBodySchema.safeParse(await request.json());
+        if (!parsedBody.success) {
+          return problemResponse(
+            zodIssuesToProblemDetails(parsedBody.error.issues, ctx.url.pathname),
+          );
+        }
+
+        const data = parsedBody.data;
+        const slugTaken = store.db.products.some(
+          (p) => p.tenantId === ctx.tenantId && p.slug.toLowerCase() === data.slug.toLowerCase(),
+        );
+        if (slugTaken) {
+          return problemResponse(
+            createProblemDetails({
+              type: 'https://tezgah.app/problems/duplicate-slug',
+              title: 'Duplicate Product Slug',
+              status: 409,
+              detail: `Slug '${data.slug}' is already in use in this store.`,
+              instance: ctx.url.pathname,
+              errors: [
+                {
+                  field: 'slug',
+                  message: 'Bu URL slug adresi mağazanızda zaten kullanılıyor.',
+                  code: 'duplicate_slug',
+                },
+              ],
+            }),
+          );
+        }
+
+        const existingSkus = new Set(
+          store.db.products
+            .filter((p) => p.tenantId === ctx.tenantId)
+            .flatMap((p) => p.variants.map((v) => v.sku.toLowerCase())),
+        );
+        const seenInPayload = new Set<string>();
+        for (let idx = 0; idx < data.variants.length; idx += 1) {
+          const v = data.variants[idx];
+          if (!v) continue;
+          const lowerSku = v.sku.toLowerCase();
+          if (existingSkus.has(lowerSku) || seenInPayload.has(lowerSku)) {
+            return problemResponse(
+              createProblemDetails({
+                type: 'https://tezgah.app/problems/duplicate-sku',
+                title: 'Duplicate Variant SKU',
+                status: 409,
+                detail: `SKU '${v.sku}' is already assigned to another variant.`,
+                instance: ctx.url.pathname,
+                errors: [
+                  {
+                    field: `variants.${idx}.sku`,
+                    message: 'Bu SKU kodu başka bir varyantta kullanılıyor.',
+                    code: 'duplicate_sku',
+                  },
+                ],
+              }),
+            );
+          }
+          seenInPayload.add(lowerSku);
+        }
+
+        const nowIso = store.nextTimestampIso();
+        const prdId = store.nextId('prd');
+        const createdVariants: Variant[] = data.variants.map((v) => ({
+          id: store.nextId('var'),
+          tenantId: ctx.tenantId,
+          productId: prdId,
+          sku: v.sku,
+          title: v.title,
+          ...(v.optionValues ? { optionValues: v.optionValues } : {}),
+          price: v.price,
+          ...(v.compareAtPrice ? { compareAtPrice: v.compareAtPrice } : {}),
+          weightGrams: v.weightGrams,
+          barcode: v.barcode,
+        }));
+
+        const normalizedImages = data.images.map((img, i) => ({
+          ...img,
+          position: i,
+          isPrimary: data.images.some((x) => x.isPrimary) ? img.isPrimary : i === 0,
+        }));
+
+        const newProduct: Product = {
+          id: prdId,
+          tenantId: ctx.tenantId,
+          categoryId: data.categoryId,
+          slug: data.slug,
+          title: data.title,
+          description: data.description,
+          status: data.status,
+          vatRatePercent: data.vatRatePercent,
+          originRegion: data.originRegion,
+          images: normalizedImages,
+          options: data.options,
+          variants: createdVariants,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+        store.db.products.unshift(newProduct);
+
+        for (const variant of createdVariants) {
+          const inv: InventoryLevel = {
+            tenantId: ctx.tenantId,
+            variantId: variant.id,
+            sku: variant.sku,
+            onHand: 0,
+            reserved: 0,
+            available: 0,
+            lowStockThreshold: 12,
+            updatedAt: nowIso,
+          };
+          store.db.inventoryLevels.unshift(inv);
+
+          store.db.auditEvents.unshift({
+            id: store.nextId('evt'),
+            tenantId: ctx.tenantId,
+            actorUserId: ctx.user.id,
+            actorName: ctx.user.fullName,
+            actorRole: ctx.role,
+            entityType: 'inventory',
+            entityId: variant.id,
+            action: 'inventory.initialized',
+            before: null,
+            after: {
+              onHand: 0,
+              reserved: 0,
+              available: 0,
+              reasonCode: 'recount',
+              reason: 'Yeni ürün varyantı oluşturuldu',
+            },
+            createdAt: nowIso,
+          });
+        }
+
+        store.db.auditEvents.unshift({
+          id: store.nextId('evt'),
+          tenantId: ctx.tenantId,
+          actorUserId: ctx.user.id,
+          actorName: ctx.user.fullName,
+          actorRole: ctx.role,
+          entityType: 'product',
+          entityId: newProduct.id,
+          action: 'product.created',
+          before: null,
+          after: {
+            title: newProduct.title,
+            slug: newProduct.slug,
+            variantsCount: createdVariants.length,
+          },
+          createdAt: nowIso,
+        });
+
+        const enriched = enrichProductListItem(store, newProduct);
+        store.idempotencyCache.set(cacheKey, { status: 201, body: enriched });
+        return HttpResponse.json(enriched, { status: 201 });
+      }),
+    ),
+
+    http.post(
+      '*/api/admin/products/bulk-status',
+      withAdminAuth(store, 'product:write', async (ctx, { request }) => {
+        const parsedBody = BulkProductStatusBodySchema.safeParse(await request.json());
+        if (!parsedBody.success) {
+          return problemResponse(
+            zodIssuesToProblemDetails(parsedBody.error.issues, ctx.url.pathname),
+          );
+        }
+
+        const nowIso = store.nextTimestampIso();
+        const updatedIds: ProductId[] = [];
+
+        for (const prdId of parsedBody.data.productIds) {
+          const product = store.db.products.find(
+            (p) => p.id === prdId && p.tenantId === ctx.tenantId,
+          );
+          if (!product) continue;
+          const prevStatus = product.status;
+          product.status = parsedBody.data.status;
+          product.updatedAt = nowIso;
+          updatedIds.push(product.id);
+
+          store.db.auditEvents.unshift({
+            id: store.nextId('evt'),
+            tenantId: ctx.tenantId,
+            actorUserId: ctx.user.id,
+            actorName: ctx.user.fullName,
+            actorRole: ctx.role,
+            entityType: 'product',
+            entityId: product.id,
+            action: 'product.status.bulk_updated',
+            before: { status: prevStatus },
+            after: { status: product.status },
+            createdAt: nowIso,
+          });
+        }
+
+        return HttpResponse.json({
+          status: parsedBody.data.status,
+          updatedIds,
+        });
       }),
     ),
 
@@ -657,6 +1011,258 @@ export function createMockHandlers(store: MockCommerceStore = mockStore) {
           );
         }
         return HttpResponse.json(product);
+      }),
+    ),
+
+    http.put(
+      '*/api/admin/products/:productId',
+      withAdminAuth(store, 'product:write', async (ctx, { request, params }) => {
+        const productId = String(params['productId']);
+        const product = store.db.products.find(
+          (p) => p.id === productId && p.tenantId === ctx.tenantId,
+        );
+        if (!product) {
+          return problemResponse(
+            createProblemDetails({
+              title: 'Product Not Found',
+              status: 404,
+              detail: `Product '${productId}' was not found in this tenant.`,
+              instance: ctx.url.pathname,
+            }),
+          );
+        }
+
+        const parsedBody = UpsertProductBodySchema.safeParse(await request.json());
+        if (!parsedBody.success) {
+          return problemResponse(
+            zodIssuesToProblemDetails(parsedBody.error.issues, ctx.url.pathname),
+          );
+        }
+
+        const data = parsedBody.data;
+
+        if (!can(ctx.role, 'product:price:update')) {
+          const priceModified =
+            data.variants.length !== product.variants.length ||
+            data.variants.some((incoming) => {
+              const existing = incoming.id
+                ? product.variants.find((ev) => ev.id === incoming.id)
+                : undefined;
+              if (!existing) return true;
+              const samePrice = existing.price.amount === incoming.price.amount;
+              const sameCompare =
+                (existing.compareAtPrice?.amount ?? null) ===
+                (incoming.compareAtPrice?.amount ?? null);
+              return !samePrice || !sameCompare;
+            });
+
+          if (priceModified) {
+            return problemResponse(
+              createProblemDetails({
+                type: 'https://tezgah.app/problems/forbidden',
+                title: 'Insufficient Role Permissions',
+                status: 403,
+                detail: `Role '${ctx.role}' is not permitted to perform 'product:price:update'.`,
+                instance: ctx.url.pathname,
+              }),
+            );
+          }
+        }
+
+        const slugTaken = store.db.products.some(
+          (p) =>
+            p.tenantId === ctx.tenantId &&
+            p.id !== product.id &&
+            p.slug.toLowerCase() === data.slug.toLowerCase(),
+        );
+        if (slugTaken) {
+          return problemResponse(
+            createProblemDetails({
+              type: 'https://tezgah.app/problems/duplicate-slug',
+              title: 'Duplicate Product Slug',
+              status: 409,
+              detail: `Slug '${data.slug}' is already in use in this store.`,
+              instance: ctx.url.pathname,
+              errors: [
+                {
+                  field: 'slug',
+                  message: 'Bu URL slug adresi mağazanızda zaten kullanılıyor.',
+                  code: 'duplicate_slug',
+                },
+              ],
+            }),
+          );
+        }
+
+        const otherTenantSkus = new Set(
+          store.db.products
+            .filter((p) => p.tenantId === ctx.tenantId && p.id !== product.id)
+            .flatMap((p) => p.variants.map((v) => v.sku.toLowerCase())),
+        );
+        const seenInPayload = new Set<string>();
+        for (let idx = 0; idx < data.variants.length; idx += 1) {
+          const v = data.variants[idx];
+          if (!v) continue;
+          const lowerSku = v.sku.toLowerCase();
+          if (otherTenantSkus.has(lowerSku) || seenInPayload.has(lowerSku)) {
+            return problemResponse(
+              createProblemDetails({
+                type: 'https://tezgah.app/problems/duplicate-sku',
+                title: 'Duplicate Variant SKU',
+                status: 409,
+                detail: `SKU '${v.sku}' is already assigned to another variant.`,
+                instance: ctx.url.pathname,
+                errors: [
+                  {
+                    field: `variants.${idx}.sku`,
+                    message: 'Bu SKU kodu başka bir varyantta kullanılıyor.',
+                    code: 'duplicate_sku',
+                  },
+                ],
+              }),
+            );
+          }
+          seenInPayload.add(lowerSku);
+        }
+
+        const nowIso = store.nextTimestampIso();
+        const nextVariants: Variant[] = data.variants.map((v) => {
+          const existingVar = v.id ? product.variants.find((ev) => ev.id === v.id) : undefined;
+          const varId = existingVar ? existingVar.id : store.nextId('var');
+          return {
+            id: varId,
+            tenantId: ctx.tenantId,
+            productId: product.id,
+            sku: v.sku,
+            title: v.title,
+            ...(v.optionValues ? { optionValues: v.optionValues } : {}),
+            price: v.price,
+            ...(v.compareAtPrice ? { compareAtPrice: v.compareAtPrice } : {}),
+            ...(existingVar?.secondaryPrice ? { secondaryPrice: existingVar.secondaryPrice } : {}),
+            weightGrams: v.weightGrams,
+            barcode: v.barcode,
+          };
+        });
+
+        const keptVariantIds = new Set(nextVariants.map((v) => v.id));
+        store.db.inventoryLevels = store.db.inventoryLevels.filter(
+          (lvl) =>
+            lvl.tenantId !== ctx.tenantId ||
+            !product.variants.some((oldV) => oldV.id === lvl.variantId) ||
+            keptVariantIds.has(lvl.variantId),
+        );
+
+        for (const variant of nextVariants) {
+          const existingInv = store.db.inventoryLevels.find(
+            (lvl) => lvl.tenantId === ctx.tenantId && lvl.variantId === variant.id,
+          );
+          if (existingInv) {
+            existingInv.sku = variant.sku;
+          } else {
+            store.db.inventoryLevels.unshift({
+              tenantId: ctx.tenantId,
+              variantId: variant.id,
+              sku: variant.sku,
+              onHand: 0,
+              reserved: 0,
+              available: 0,
+              lowStockThreshold: 12,
+              updatedAt: nowIso,
+            });
+          }
+        }
+
+        product.title = data.title;
+        product.slug = data.slug;
+        product.description = data.description;
+        product.categoryId = data.categoryId;
+        product.status = data.status;
+        product.vatRatePercent = data.vatRatePercent;
+        product.originRegion = data.originRegion;
+        product.images = data.images.map((img, i) => ({
+          ...img,
+          position: i,
+          isPrimary: data.images.some((x) => x.isPrimary) ? img.isPrimary : i === 0,
+        }));
+        product.options = data.options;
+        product.variants = nextVariants;
+        product.updatedAt = nowIso;
+
+        store.db.auditEvents.unshift({
+          id: store.nextId('evt'),
+          tenantId: ctx.tenantId,
+          actorUserId: ctx.user.id,
+          actorName: ctx.user.fullName,
+          actorRole: ctx.role,
+          entityType: 'product',
+          entityId: product.id,
+          action: 'product.updated',
+          before: null,
+          after: {
+            title: product.title,
+            slug: product.slug,
+            variantsCount: nextVariants.length,
+          },
+          createdAt: nowIso,
+        });
+
+        return HttpResponse.json(enrichProductListItem(store, product));
+      }),
+    ),
+
+    http.delete(
+      '*/api/admin/products/:productId',
+      withAdminAuth(store, 'product:delete', (ctx, { params }) => {
+        const productId = String(params['productId']);
+        const idx = store.db.products.findIndex(
+          (p) => p.id === productId && p.tenantId === ctx.tenantId,
+        );
+        if (idx === -1) {
+          return problemResponse(
+            createProblemDetails({
+              title: 'Product Not Found',
+              status: 404,
+              detail: `Product '${productId}' was not found in this tenant.`,
+              instance: ctx.url.pathname,
+            }),
+          );
+        }
+
+        const [deleted] = store.db.products.splice(idx, 1);
+        if (!deleted) {
+          return problemResponse(
+            createProblemDetails({
+              title: 'Product Not Found',
+              status: 404,
+              detail: `Product '${productId}' was not found in this tenant.`,
+              instance: ctx.url.pathname,
+            }),
+          );
+        }
+
+        const removedVariantIds = new Set(deleted.variants.map((v) => v.id));
+        store.db.inventoryLevels = store.db.inventoryLevels.filter(
+          (lvl) => !(lvl.tenantId === ctx.tenantId && removedVariantIds.has(lvl.variantId)),
+        );
+        store.db.reservations = store.db.reservations.filter(
+          (res) => !(res.tenantId === ctx.tenantId && removedVariantIds.has(res.variantId)),
+        );
+
+        store.db.auditEvents.unshift({
+          id: store.nextId('evt'),
+          tenantId: ctx.tenantId,
+          actorUserId: ctx.user.id,
+          actorName: ctx.user.fullName,
+          actorRole: ctx.role,
+          entityType: 'product',
+          entityId: deleted.id,
+          action: 'product.deleted',
+          before: { title: deleted.title, slug: deleted.slug },
+          after: null,
+          createdAt: store.nextTimestampIso(),
+        });
+
+        return HttpResponse.json({ deletedId: deleted.id });
       }),
     ),
 
@@ -724,17 +1330,74 @@ export function createMockHandlers(store: MockCommerceStore = mockStore) {
     ),
 
     http.get(
-      '*/api/admin/inventory',
+      '*/api/admin/inventory/reservations',
       withAdminAuth(store, 'inventory:read', (ctx) => {
         store.purgeExpiredReservations();
-        const q = parseQuery(ctx.url);
-        const items = store.db.inventoryLevels
-          .filter((i) => i.tenantId === ctx.tenantId)
-          .map((i) => ({ ...i, id: i.variantId }));
+        const items: AdminStockReservationItem[] = store.db.reservations
+          .filter((r) => r.tenantId === ctx.tenantId)
+          .map((res) => {
+            const prd = store.db.products.find(
+              (p) => p.tenantId === ctx.tenantId && p.variants.some((v) => v.id === res.variantId),
+            );
+            const variant = prd?.variants.find((v) => v.id === res.variantId);
+            return {
+              ...res,
+              sku: variant?.sku ?? res.variantId,
+              productId: prd?.id ?? store.nextId('prd'),
+              productTitle: prd?.title ?? res.variantId,
+              variantTitle: variant?.title ?? res.variantId,
+            };
+          })
+          .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
 
-        const page = paginateWithCursor(items, {
-          cursor: q.data?.cursor,
-          limit: q.data?.limit,
+        return HttpResponse.json({ items });
+      }),
+    ),
+
+    http.get(
+      '*/api/admin/inventory',
+      withAdminAuth(store, 'inventory:read', (ctx) => {
+        if (ctx.isEmptyScenario) {
+          return HttpResponse.json({ items: [], nextCursor: null, hasMore: false });
+        }
+
+        store.purgeExpiredReservations();
+        const q = parseQuery(ctx.url);
+        if (!q.success) {
+          return problemResponse(zodIssuesToProblemDetails(q.error.issues, ctx.url.pathname));
+        }
+
+        let enriched = store.db.inventoryLevels
+          .filter((i) => i.tenantId === ctx.tenantId)
+          .map((i) => ({ ...enrichInventoryItem(store, i), id: i.variantId }));
+
+        if (q.data.status) {
+          const statuses = q.data.status
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          enriched = enriched.filter((item) => statuses.includes(item.stockStatus));
+        }
+
+        if (q.data.search) {
+          const needle = q.data.search.toLowerCase();
+          enriched = enriched.filter(
+            (item) =>
+              item.sku.toLowerCase().includes(needle) ||
+              (item.productTitle?.toLowerCase().includes(needle) ?? false) ||
+              (item.variantTitle?.toLowerCase().includes(needle) ?? false),
+          );
+        }
+
+        if (q.data.sortBy === 'available') {
+          enriched = [...enriched].sort((a, b) =>
+            q.data.sortDir === 'asc' ? a.available - b.available : b.available - a.available,
+          );
+        }
+
+        const page = paginateWithCursor(enriched, {
+          cursor: q.data.cursor,
+          limit: q.data.limit,
         });
         return HttpResponse.json({
           items: page.items.map(({ id: _id, ...rest }) => rest),
@@ -768,23 +1431,134 @@ export function createMockHandlers(store: MockCommerceStore = mockStore) {
           );
         }
 
-        const nextOnHand = inv.onHand + parsedBody.data.deltaOnHand;
-        if (nextOnHand < inv.reserved) {
+        const prevOnHand = inv.onHand;
+        const prevAvailable = inv.available;
+        let nextOnHand: number;
+
+        if (parsedBody.data.mode && parsedBody.data.quantity !== undefined) {
+          if (parsedBody.data.mode === 'increase') {
+            nextOnHand = inv.onHand + parsedBody.data.quantity;
+          } else if (parsedBody.data.mode === 'decrease') {
+            nextOnHand = inv.onHand - parsedBody.data.quantity;
+          } else {
+            nextOnHand = parsedBody.data.quantity;
+          }
+        } else if (parsedBody.data.deltaOnHand !== undefined) {
+          nextOnHand = inv.onHand + parsedBody.data.deltaOnHand;
+        } else {
+          return problemResponse(
+            createProblemDetails({
+              type: 'https://tezgah.app/problems/validation-error',
+              title: 'Missing Adjustment Quantity',
+              status: 422,
+              detail: 'Either mode + quantity or deltaOnHand must be provided.',
+              instance: ctx.url.pathname,
+              errors: [{ field: 'quantity', message: 'Miktar zorunludur.' }],
+            }),
+          );
+        }
+
+        if (nextOnHand < 0 || nextOnHand < inv.reserved) {
           return problemResponse(
             createProblemDetails({
               type: 'https://tezgah.app/problems/insufficient-stock',
               title: 'Invalid Stock Adjustment',
               status: 422,
-              detail: 'On-hand stock cannot be reduced below currently reserved quantity.',
+              detail:
+                'Available stock cannot drop below zero (on-hand cannot be less than reserved quantity).',
+              instance: ctx.url.pathname,
+              errors: [
+                {
+                  field: 'quantity',
+                  message:
+                    'Satılabilir stok negatife düşemez (eldeki miktar rezerve adedin altına inemez).',
+                  code: 'negative_available_stock',
+                },
+              ],
+            }),
+          );
+        }
+
+        const nowIso = store.nextTimestampIso();
+        inv.onHand = nextOnHand;
+        inv.available = inv.onHand - inv.reserved;
+        inv.updatedAt = nowIso;
+
+        store.db.auditEvents.unshift({
+          id: store.nextId('evt'),
+          tenantId: ctx.tenantId,
+          actorUserId: ctx.user.id,
+          actorName: ctx.user.fullName,
+          actorRole: ctx.role,
+          entityType: 'inventory',
+          entityId: inv.variantId,
+          action: 'inventory.adjusted',
+          before: {
+            onHand: prevOnHand,
+            reserved: inv.reserved,
+            available: prevAvailable,
+          },
+          after: {
+            onHand: inv.onHand,
+            reserved: inv.reserved,
+            available: inv.available,
+            delta: inv.onHand - prevOnHand,
+            mode: parsedBody.data.mode ?? (inv.onHand >= prevOnHand ? 'increase' : 'decrease'),
+            reasonCode: parsedBody.data.reasonCode ?? 'recount',
+            reason: parsedBody.data.reason,
+          },
+          createdAt: nowIso,
+        });
+
+        return HttpResponse.json(enrichInventoryItem(store, inv));
+      }),
+    ),
+
+    http.patch(
+      '*/api/admin/inventory/:variantId/threshold',
+      withAdminAuth(store, 'inventory:adjust', async (ctx, { request, params }) => {
+        const variantId = String(params['variantId']);
+        const parsedBody = UpdateInventoryThresholdBodySchema.safeParse(await request.json());
+        if (!parsedBody.success) {
+          return problemResponse(
+            zodIssuesToProblemDetails(parsedBody.error.issues, ctx.url.pathname),
+          );
+        }
+
+        const inv = store.db.inventoryLevels.find(
+          (i) => i.tenantId === ctx.tenantId && i.variantId === variantId,
+        );
+        if (!inv) {
+          return problemResponse(
+            createProblemDetails({
+              title: 'Inventory Level Not Found',
+              status: 404,
+              detail: `Variant '${variantId}' was not found in this tenant.`,
               instance: ctx.url.pathname,
             }),
           );
         }
 
-        inv.onHand = nextOnHand;
-        inv.available = inv.onHand - inv.reserved;
-        inv.updatedAt = toIsoUtcString(store.nowMs());
-        return HttpResponse.json(inv);
+        const prevThreshold = inv.lowStockThreshold;
+        const nowIso = store.nextTimestampIso();
+        inv.lowStockThreshold = parsedBody.data.lowStockThreshold;
+        inv.updatedAt = nowIso;
+
+        store.db.auditEvents.unshift({
+          id: store.nextId('evt'),
+          tenantId: ctx.tenantId,
+          actorUserId: ctx.user.id,
+          actorName: ctx.user.fullName,
+          actorRole: ctx.role,
+          entityType: 'inventory',
+          entityId: inv.variantId,
+          action: 'inventory.threshold.updated',
+          before: { lowStockThreshold: prevThreshold },
+          after: { lowStockThreshold: inv.lowStockThreshold },
+          createdAt: nowIso,
+        });
+
+        return HttpResponse.json(enrichInventoryItem(store, inv));
       }),
     ),
 
@@ -999,8 +1773,22 @@ export function createMockHandlers(store: MockCommerceStore = mockStore) {
 
     http.get(
       '*/api/admin/audit',
-      withAdminAuth(store, 'audit:read', (ctx) => {
+      withAdminAuth(store, undefined, (ctx) => {
         const q = parseQuery(ctx.url);
+        const isVariantInventoryHistory = Boolean(
+          q.data?.entityId && q.data.entityId.startsWith('var_') && can(ctx.role, 'inventory:read'),
+        );
+        if (!can(ctx.role, 'audit:read') && !isVariantInventoryHistory) {
+          return problemResponse(
+            createProblemDetails({
+              type: 'https://tezgah.app/problems/forbidden',
+              title: 'Insufficient Role Permissions',
+              status: 403,
+              detail: `Role '${ctx.role}' is not permitted to perform 'audit:read'.`,
+              instance: ctx.url.pathname,
+            }),
+          );
+        }
         let filtered = store.db.auditEvents.filter((e) => e.tenantId === ctx.tenantId);
         if (q.data?.entityId) {
           filtered = filtered.filter((e) => e.entityId === q.data.entityId);

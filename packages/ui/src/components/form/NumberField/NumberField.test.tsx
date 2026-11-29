@@ -29,4 +29,24 @@ describe('NumberField', () => {
     fireEvent.change(screen.getByLabelText('Birim Fiyat'), { target: { value: '105' } });
     expect(onChange).toHaveBeenLastCalledWith(105);
   });
+
+  it('prevents edits and disables stepper buttons when readOnly is true', () => {
+    const onChange = vi.fn();
+    render(
+      <NumberField
+        label="Satış Fiyatı"
+        currency="TRY"
+        value={680}
+        readOnly
+        helpText="Personel rolü fiyatı değiştiremez"
+        onChange={onChange}
+      />,
+    );
+
+    const input = screen.getByLabelText('Satış Fiyatı');
+    expect(input).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: 'Artır' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Azalt' })).toBeDisabled();
+    expect(screen.getByText(/Personel rolü fiyatı değiştiremez/i)).toBeInTheDocument();
+  });
 });

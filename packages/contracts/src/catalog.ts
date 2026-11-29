@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import {
   AddressSchema,
+  AdminInventoryItemSchema,
   AdminOrderDetailSchema,
+  AdminProductListItemSchema,
+  AdminStockReservationItemSchema,
   AuditEventSchema,
   AuthSessionSchema,
   CarrierCodeSchema,
@@ -11,13 +14,15 @@ import {
   DashboardPeriodSchema,
   DashboardSummarySchema,
   DemoAccountItemSchema,
-  InventoryLevelSchema,
   MembershipSchema,
   OrderSchema,
   OrderStatusSchema,
   PaymentProviderSchema,
   PaymentSchema,
+  ProductImageSchema,
+  ProductOptionSchema,
   ProductSchema,
+  ProductStatusSchema,
   RefundReasonSchema,
   RefundSchema,
   ShipmentSchema,
@@ -122,12 +127,91 @@ export const VariantPriceUpdateBodySchema = z.object({
 });
 export type VariantPriceUpdateBody = z.infer<typeof VariantPriceUpdateBodySchema>;
 
+export const UpsertVariantInputSchema = z.object({
+  id: VariantIdSchema.optional(),
+  sku: z.string().trim().min(3).max(48),
+  title: z.string().trim().min(1).max(120),
+  optionValues: z.record(z.string(), z.string()).optional(),
+  price: MoneySchema,
+  compareAtPrice: MoneySchema.optional(),
+  weightGrams: z.number().int().min(1).max(250000),
+  barcode: z.string().regex(/^[0-9]{8,14}$/, 'Barcode must be 8-14 digits (EAN/GTIN)'),
+});
+export type UpsertVariantInput = z.infer<typeof UpsertVariantInputSchema>;
+
+export const UpsertProductBodySchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(140)
+    .regex(/^[a-z0-9-]+$/, 'Slug must contain only lowercase letters, numbers, and hyphens'),
+  description: z.string().trim().min(10).max(2000),
+  categoryId: z.string().min(2),
+  status: ProductStatusSchema,
+  vatRatePercent: z.number().min(0).max(100).default(20),
+  originRegion: z.string().trim().min(2).max(100).default('Anadolu / Türkiye'),
+  images: z.array(ProductImageSchema).default([]),
+  options: z.array(ProductOptionSchema).default([]),
+  variants: z.array(UpsertVariantInputSchema).min(1),
+});
+export type UpsertProductBody = z.infer<typeof UpsertProductBodySchema>;
+
+export const CheckProductSlugQuerySchema = z.object({
+  slug: z.string().trim().min(1),
+  excludeProductId: ProductIdSchema.optional(),
+});
+export type CheckProductSlugQuery = z.infer<typeof CheckProductSlugQuerySchema>;
+
+export const CheckProductSlugResponseSchema = z.object({
+  slug: z.string(),
+  available: z.boolean(),
+});
+export type CheckProductSlugResponse = z.infer<typeof CheckProductSlugResponseSchema>;
+
+export const BulkProductStatusBodySchema = z.object({
+  productIds: z.array(ProductIdSchema).min(1).max(100),
+  status: z.enum(['active', 'archived']),
+});
+export type BulkProductStatusBody = z.infer<typeof BulkProductStatusBodySchema>;
+
+export const BulkProductStatusResponseSchema = z.object({
+  status: z.enum(['active', 'archived']),
+  updatedIds: z.array(ProductIdSchema),
+});
+export type BulkProductStatusResponse = z.infer<typeof BulkProductStatusResponseSchema>;
+
+export const DeleteProductResponseSchema = z.object({
+  deletedId: ProductIdSchema,
+});
+export type DeleteProductResponse = z.infer<typeof DeleteProductResponseSchema>;
+
+export const InventoryAdjustmentModeSchema = z.enum(['increase', 'decrease', 'set']);
+export type InventoryAdjustmentMode = z.infer<typeof InventoryAdjustmentModeSchema>;
+
+export const InventoryAdjustmentReasonCodeSchema = z.enum([
+  'recount',
+  'damage',
+  'return',
+  'restock',
+]);
+export type InventoryAdjustmentReasonCode = z.infer<typeof InventoryAdjustmentReasonCodeSchema>;
+
 export const InventoryAdjustBodySchema = z.object({
   variantId: VariantIdSchema,
-  deltaOnHand: z.number().int(),
+  deltaOnHand: z.number().int().optional(),
+  mode: InventoryAdjustmentModeSchema.optional(),
+  quantity: z.number().int().min(0).optional(),
+  reasonCode: InventoryAdjustmentReasonCodeSchema.optional(),
   reason: z.string().min(3).max(200),
 });
 export type InventoryAdjustBody = z.infer<typeof InventoryAdjustBodySchema>;
+
+export const UpdateInventoryThresholdBodySchema = z.object({
+  lowStockThreshold: z.number().int().min(0).max(100000),
+});
+export type UpdateInventoryThresholdBody = z.infer<typeof UpdateInventoryThresholdBodySchema>;
 
 export const CreateRefundBodySchema = z.object({
   orderId: OrderIdSchema,
@@ -310,16 +394,67 @@ export const API_CATALOG = {
     responseStatus: 200,
     errorStatuses: [401, 403, 422, 500],
   },
+  adminListCategories: {
+    id: 'adminListCategories',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/categories',
+    summary: 'List product categories for the active tenant',
+    requiresIdempotencyKey: false,
+    requiresSessionCookie: true,
+    response: z.object({ items: z.array(CategorySchema) }),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 500],
+  },
+  adminCheckProductSlug: {
+    id: 'adminCheckProductSlug',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/products/check-slug',
+    summary: 'Check whether a product URL slug is unique within the active tenant',
+    requiresIdempotencyKey: false,
+    requiresSessionCookie: true,
+    query: CheckProductSlugQuerySchema,
+    response: CheckProductSlugResponseSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
   adminListProducts: {
     id: 'adminListProducts',
     group: 'admin',
     method: 'GET',
     path: '/api/admin/products',
-    summary: 'List tenant products and variants with cursor pagination',
+    summary: 'List tenant products and variants with cursor pagination, filters, and stock status',
     requiresIdempotencyKey: false,
     requiresSessionCookie: true,
     query: CursorPaginationQuerySchema,
-    response: createCursorPageSchema(ProductSchema),
+    response: createCursorPageSchema(AdminProductListItemSchema),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 422, 500],
+  },
+  adminCreateProduct: {
+    id: 'adminCreateProduct',
+    group: 'admin',
+    method: 'POST',
+    path: '/api/admin/products',
+    summary: 'Create a new tenant product with options, variants, and initial inventory levels',
+    requiresIdempotencyKey: true,
+    requiresSessionCookie: true,
+    body: UpsertProductBodySchema,
+    response: AdminProductListItemSchema,
+    responseStatus: 201,
+    errorStatuses: [401, 403, 409, 422, 500],
+  },
+  adminBulkUpdateProductStatus: {
+    id: 'adminBulkUpdateProductStatus',
+    group: 'admin',
+    method: 'POST',
+    path: '/api/admin/products/bulk-status',
+    summary: 'Archive or activate selected tenant products in bulk',
+    requiresIdempotencyKey: true,
+    requiresSessionCookie: true,
+    body: BulkProductStatusBodySchema,
+    response: BulkProductStatusResponseSchema,
     responseStatus: 200,
     errorStatuses: [401, 403, 422, 500],
   },
@@ -333,6 +468,34 @@ export const API_CATALOG = {
     requiresSessionCookie: true,
     params: z.object({ productId: ProductIdSchema }),
     response: ProductSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 500],
+  },
+  adminUpdateProduct: {
+    id: 'adminUpdateProduct',
+    group: 'admin',
+    method: 'PUT',
+    path: '/api/admin/products/:productId',
+    summary:
+      'Update product details and variants (enforces slug/SKU uniqueness and staff price immutability)',
+    requiresIdempotencyKey: false,
+    requiresSessionCookie: true,
+    params: z.object({ productId: ProductIdSchema }),
+    body: UpsertProductBodySchema,
+    response: AdminProductListItemSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 409, 422, 500],
+  },
+  adminDeleteProduct: {
+    id: 'adminDeleteProduct',
+    group: 'admin',
+    method: 'DELETE',
+    path: '/api/admin/products/:productId',
+    summary: 'Delete a tenant product and its inventory levels (restricted to owner role)',
+    requiresIdempotencyKey: false,
+    requiresSessionCookie: true,
+    params: z.object({ productId: ProductIdSchema }),
+    response: DeleteProductResponseSchema,
     responseStatus: 200,
     errorStatuses: [401, 403, 404, 500],
   },
@@ -359,7 +522,7 @@ export const API_CATALOG = {
     requiresIdempotencyKey: false,
     requiresSessionCookie: true,
     query: CursorPaginationQuerySchema,
-    response: createCursorPageSchema(InventoryLevelSchema),
+    response: createCursorPageSchema(AdminInventoryItemSchema),
     responseStatus: 200,
     errorStatuses: [401, 403, 422, 500],
   },
@@ -372,9 +535,35 @@ export const API_CATALOG = {
     requiresIdempotencyKey: false,
     requiresSessionCookie: true,
     body: InventoryAdjustBodySchema,
-    response: InventoryLevelSchema,
+    response: AdminInventoryItemSchema,
     responseStatus: 200,
     errorStatuses: [401, 403, 404, 422, 500],
+  },
+  adminUpdateInventoryThreshold: {
+    id: 'adminUpdateInventoryThreshold',
+    group: 'admin',
+    method: 'PATCH',
+    path: '/api/admin/inventory/:variantId/threshold',
+    summary: 'Update low-stock threshold for a variant and record audit event',
+    requiresIdempotencyKey: false,
+    requiresSessionCookie: true,
+    params: z.object({ variantId: VariantIdSchema }),
+    body: UpdateInventoryThresholdBodySchema,
+    response: AdminInventoryItemSchema,
+    responseStatus: 200,
+    errorStatuses: [401, 403, 404, 422, 500],
+  },
+  adminListStockReservations: {
+    id: 'adminListStockReservations',
+    group: 'admin',
+    method: 'GET',
+    path: '/api/admin/inventory/reservations',
+    summary: 'List active cart stock reservations with variant details and expiration timestamps',
+    requiresIdempotencyKey: false,
+    requiresSessionCookie: true,
+    response: z.object({ items: z.array(AdminStockReservationItemSchema) }),
+    responseStatus: 200,
+    errorStatuses: [401, 403, 500],
   },
   adminListCustomers: {
     id: 'adminListCustomers',

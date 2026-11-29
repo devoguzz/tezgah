@@ -6,12 +6,18 @@ import {
   type AuthLoginBody,
   type AuthSwitchTenantBody,
   type BulkOrderTransitionBody,
+  type BulkProductStatusBody,
   type CreateRefundBody,
   type CursorPaginationQuery,
   type DashboardPeriod,
+  type InventoryAdjustBody,
   type OrderId,
   type OrderTransitionBody,
   type ProblemDetails,
+  type ProductId,
+  type UpdateInventoryThresholdBody,
+  type UpsertProductBody,
+  type VariantId,
 } from '@tezgah/contracts';
 
 export class ApiProblemError extends Error {
@@ -185,15 +191,84 @@ export const adminApi = {
       idempotencyKey,
     }),
 
-  listProducts: (query: Partial<CursorPaginationQuery> = {}) =>
-    callCatalogEndpoint('adminListProducts', {
-      query: { cursor: query.cursor, limit: query.limit, search: query.search },
+  listCategories: () => callCatalogEndpoint('adminListCategories'),
+
+  checkProductSlug: (slug: string, excludeProductId?: ProductId | string) =>
+    callCatalogEndpoint('adminCheckProductSlug', {
+      query: {
+        slug,
+        excludeProductId: excludeProductId ? String(excludeProductId) : undefined,
+      },
     }),
 
-  listInventory: (query: Partial<CursorPaginationQuery> = {}) =>
-    callCatalogEndpoint('adminListInventory', {
-      query: { cursor: query.cursor, limit: query.limit },
+  listProducts: (query: Partial<CursorPaginationQuery> & { __scenario?: string } = {}) =>
+    callCatalogEndpoint('adminListProducts', {
+      query: {
+        cursor: query.cursor,
+        limit: query.limit,
+        sortBy: query.sortBy,
+        sortDir: query.sortDir,
+        search: query.search,
+        status: query.status,
+        categoryId: query.categoryId,
+        stockStatus: query.stockStatus,
+        ...(query.__scenario ? { __scenario: query.__scenario } : {}),
+      },
     }),
+
+  getProduct: (productId: ProductId | string) =>
+    callCatalogEndpoint('adminGetProduct', {
+      params: { productId: String(productId) },
+    }),
+
+  createProduct: (body: UpsertProductBody, idempotencyKey?: string) =>
+    callCatalogEndpoint('adminCreateProduct', {
+      body,
+      idempotencyKey,
+    }),
+
+  updateProduct: (productId: ProductId | string, body: UpsertProductBody) =>
+    callCatalogEndpoint('adminUpdateProduct', {
+      params: { productId: String(productId) },
+      body,
+    }),
+
+  deleteProduct: (productId: ProductId | string) =>
+    callCatalogEndpoint('adminDeleteProduct', {
+      params: { productId: String(productId) },
+    }),
+
+  bulkUpdateProductStatus: (body: BulkProductStatusBody, idempotencyKey?: string) =>
+    callCatalogEndpoint('adminBulkUpdateProductStatus', {
+      body,
+      idempotencyKey,
+    }),
+
+  listInventory: (query: Partial<CursorPaginationQuery> & { __scenario?: string } = {}) =>
+    callCatalogEndpoint('adminListInventory', {
+      query: {
+        cursor: query.cursor,
+        limit: query.limit,
+        sortBy: query.sortBy,
+        sortDir: query.sortDir,
+        search: query.search,
+        status: query.status,
+        ...(query.__scenario ? { __scenario: query.__scenario } : {}),
+      },
+    }),
+
+  adjustInventory: (body: InventoryAdjustBody) =>
+    callCatalogEndpoint('adminAdjustInventory', {
+      body,
+    }),
+
+  updateInventoryThreshold: (variantId: VariantId | string, body: UpdateInventoryThresholdBody) =>
+    callCatalogEndpoint('adminUpdateInventoryThreshold', {
+      params: { variantId: String(variantId) },
+      body,
+    }),
+
+  listStockReservations: () => callCatalogEndpoint('adminListStockReservations'),
 
   listCustomers: (query: Partial<CursorPaginationQuery> = {}) =>
     callCatalogEndpoint('adminListCustomers', {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, ShoppingBag, Store } from 'lucide-react';
+import { Boxes, LayoutDashboard, Package, ShoppingBag, Store } from 'lucide-react';
 import {
   Avatar,
   Badge,
@@ -15,6 +15,7 @@ import {
   type CommandItem,
   type SideNavItem,
 } from '@tezgah/ui';
+import { can } from '@tezgah/contracts';
 import { useAuth } from '../auth/AuthContext';
 import { useAppLocale, useT } from '../i18n/I18nProvider';
 import { useAppTheme } from '../theme/ThemeProvider';
@@ -53,12 +54,20 @@ export function AdminShell({
 
   const ordersSearchQuery = useQuery({
     queryKey: ['admin', 'orders', 'palette', session?.activeTenant.id],
-    queryFn: () => adminApi.listOrders({ limit: 30 }),
+    queryFn: () => adminApi.listOrders({ limit: 25 }),
     enabled: Boolean(session),
   });
 
-  const isOrdersSection = location.pathname.startsWith('/orders');
+  const productsSearchQuery = useQuery({
+    queryKey: ['admin', 'products', 'palette', session?.activeTenant.id],
+    queryFn: () => adminApi.listProducts({ limit: 50 }),
+    enabled: Boolean(session),
+  });
+
   const isDashboardSection = location.pathname === '/';
+  const isOrdersSection = location.pathname.startsWith('/orders');
+  const isProductsSection = location.pathname.startsWith('/products');
+  const isInventorySection = location.pathname.startsWith('/inventory');
 
   const navItems: SideNavItem[] = [
     {
@@ -87,7 +96,29 @@ export function AdminShell({
         <ShoppingBag className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />
       ),
     },
+    {
+      id: 'products',
+      label: t('nav.products'),
+      active: isProductsSection,
+      badge: summaryQuery.data?.totalProductsCount,
+      onClick: () => {
+        void navigate({ to: '/products' });
+      },
+      icon: <Package className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />,
+    },
+    {
+      id: 'inventory',
+      label: t('nav.inventory'),
+      active: isInventorySection,
+      badge: summaryQuery.data?.totalVariantsCount,
+      onClick: () => {
+        void navigate({ to: '/inventory' });
+      },
+      icon: <Boxes className="w-[var(--tz-space-4)] h-[var(--tz-space-4)]" strokeWidth={1.5} />,
+    },
   ];
+
+  const canCreateProduct = session ? can(session.role, 'product:price:update') : false;
 
   const commandItems: CommandItem[] = React.useMemo(() => {
     const pages: CommandItem[] = [
@@ -109,7 +140,48 @@ export function AdminShell({
           void navigate({ to: '/orders' });
         },
       },
+      {
+        id: 'cmd-products',
+        label: t('nav.products'),
+        group: t('nav.commandPalette.group.pages'),
+        shortcut: 'G P',
+        onSelect: () => {
+          void navigate({ to: '/products' });
+        },
+      },
+      {
+        id: 'cmd-inventory',
+        label: t('nav.inventory'),
+        group: t('nav.commandPalette.group.pages'),
+        shortcut: 'G I',
+        onSelect: () => {
+          void navigate({ to: '/inventory' });
+        },
+      },
     ];
+
+    const actions: CommandItem[] = canCreateProduct
+      ? [
+          {
+            id: 'cmd-new-product',
+            label: t('nav.commandPalette.newProduct'),
+            group: t('nav.commandPalette.group.actions'),
+            shortcut: 'C P',
+            onSelect: () => {
+              void navigate({ to: '/products/new' });
+            },
+          },
+        ]
+      : [];
+
+    const productCommands: CommandItem[] = (productsSearchQuery.data?.items ?? []).map((prd) => ({
+      id: `cmd-prd-${prd.id}`,
+      label: `${prd.title} — ${prd.variants.map((v) => v.sku).join(', ')}`,
+      group: t('nav.commandPalette.group.products'),
+      onSelect: () => {
+        void navigate({ to: '/products/$productId', params: { productId: prd.id } });
+      },
+    }));
 
     const orderCommands: CommandItem[] = (ordersSearchQuery.data?.items ?? []).map((ord) => ({
       id: `cmd-ord-${ord.id}`,
@@ -120,8 +192,14 @@ export function AdminShell({
       },
     }));
 
-    return [...pages, ...orderCommands];
-  }, [navigate, ordersSearchQuery.data?.items, t]);
+    return [...pages, ...actions, ...productCommands, ...orderCommands];
+  }, [
+    canCreateProduct,
+    navigate,
+    ordersSearchQuery.data?.items,
+    productsSearchQuery.data?.items,
+    t,
+  ]);
 
   if (!session) {
     return <>{children}</>;

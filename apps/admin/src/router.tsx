@@ -11,14 +11,16 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { Spinner, type BreadcrumbItem } from '@tezgah/ui';
-import type { DashboardPeriod } from '@tezgah/contracts';
+import type { DashboardPeriod, ProductStatus, StockStatus } from '@tezgah/contracts';
 import { useAuth } from './auth/AuthContext';
 import { AdminShell } from './components/AdminShell';
 import { useT } from './i18n/I18nProvider';
 import { adminApi } from './lib/api-client';
+import type { InventoryFilterSearch } from './pages/InventoryPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import type { OrderSortOption, OrdersFilterSearch } from './pages/OrdersListPage';
+import type { ProductSortOption, ProductsFilterSearch } from './pages/ProductsListPage';
 
 const LazyDashboardPage = React.lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
@@ -28,6 +30,15 @@ const LazyOrdersListPage = React.lazy(() =>
 );
 const LazyOrderDetailPage = React.lazy(() =>
   import('./pages/OrderDetailPage').then((m) => ({ default: m.OrderDetailPage })),
+);
+const LazyProductsListPage = React.lazy(() =>
+  import('./pages/ProductsListPage').then((m) => ({ default: m.ProductsListPage })),
+);
+const LazyProductFormPage = React.lazy(() =>
+  import('./pages/ProductFormPage').then((m) => ({ default: m.ProductFormPage })),
+);
+const LazyInventoryPage = React.lazy(() =>
+  import('./pages/InventoryPage').then((m) => ({ default: m.InventoryPage })),
 );
 
 function ProtectedGuard({
@@ -277,11 +288,228 @@ const orderDetailRoute = createRoute({
   },
 });
 
+const productsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/products',
+  validateSearch: (search: Record<string, unknown>): ProductsFilterSearch => {
+    const st = search['status'];
+    const status: ProductStatus | undefined =
+      st === 'active' || st === 'draft' || st === 'archived' ? st : undefined;
+    const stockSt = search['stockStatus'];
+    const stockStatus: StockStatus | undefined =
+      stockSt === 'in_stock' || stockSt === 'low' || stockSt === 'out_of_stock'
+        ? stockSt
+        : undefined;
+    const sortVal = search['sort'];
+    const sort: ProductSortOption | undefined =
+      sortVal === 'newest' ||
+      sortVal === 'titleAsc' ||
+      sortVal === 'priceAsc' ||
+      sortVal === 'priceDesc' ||
+      sortVal === 'stockAsc'
+        ? sortVal
+        : undefined;
+    return {
+      search:
+        typeof search['search'] === 'string' && search['search'] ? search['search'] : undefined,
+      categoryId:
+        typeof search['categoryId'] === 'string' && search['categoryId']
+          ? search['categoryId']
+          : undefined,
+      status,
+      stockStatus,
+      sort,
+      cursor:
+        typeof search['cursor'] === 'string' && search['cursor'] ? search['cursor'] : undefined,
+      __scenario:
+        typeof search['__scenario'] === 'string' && search['__scenario']
+          ? search['__scenario']
+          : undefined,
+    };
+  },
+  component: function ProductsRouteComponent() {
+    const t = useT();
+    const navigate = useNavigate();
+    const filters = productsRoute.useSearch();
+
+    return (
+      <ProtectedGuard
+        breadcrumbs={[
+          {
+            label: t('nav.dashboard'),
+            href: '/',
+            onClick: (e) => {
+              e.preventDefault();
+              void navigate({ to: '/' });
+            },
+          },
+          { label: t('nav.products') },
+        ]}
+        pageTitle={t('products.title')}
+      >
+        <LazyProductsListPage
+          filters={filters}
+          onFiltersChange={(nextFilters) => {
+            void navigate({
+              to: '/products',
+              search: nextFilters,
+            });
+          }}
+        />
+      </ProtectedGuard>
+    );
+  },
+});
+
+const productNewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/products/new',
+  component: function ProductNewRouteComponent() {
+    const t = useT();
+    const navigate = useNavigate();
+
+    return (
+      <ProtectedGuard
+        breadcrumbs={[
+          {
+            label: t('nav.dashboard'),
+            href: '/',
+            onClick: (e) => {
+              e.preventDefault();
+              void navigate({ to: '/' });
+            },
+          },
+          {
+            label: t('nav.products'),
+            href: '/products',
+            onClick: (e) => {
+              e.preventDefault();
+              void navigate({ to: '/products' });
+            },
+          },
+          { label: t('productForm.newTitle') },
+        ]}
+        pageTitle={t('productForm.newTitle')}
+      >
+        <LazyProductFormPage mode="create" />
+      </ProtectedGuard>
+    );
+  },
+});
+
+const productEditRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/products/$productId',
+  validateSearch: (search: Record<string, unknown>): { created?: string } => ({
+    created: typeof search['created'] === 'string' ? search['created'] : undefined,
+  }),
+  component: function ProductEditRouteComponent() {
+    const t = useT();
+    const navigate = useNavigate();
+    const { session } = useAuth();
+    const { productId } = productEditRoute.useParams();
+    const { created } = productEditRoute.useSearch();
+
+    const productQuery = useQuery({
+      queryKey: ['admin', 'product', session?.activeTenant.id, productId] as const,
+      queryFn: () => adminApi.getProduct(productId),
+      enabled: Boolean(session),
+      retry: false,
+    });
+
+    const displayLabel = productQuery.data?.title ?? '…';
+
+    return (
+      <ProtectedGuard
+        breadcrumbs={[
+          {
+            label: t('nav.dashboard'),
+            href: '/',
+            onClick: (e) => {
+              e.preventDefault();
+              void navigate({ to: '/' });
+            },
+          },
+          {
+            label: t('nav.products'),
+            href: '/products',
+            onClick: (e) => {
+              e.preventDefault();
+              void navigate({ to: '/products' });
+            },
+          },
+          { label: displayLabel },
+        ]}
+        pageTitle={`${t('nav.products')} · ${displayLabel}`}
+      >
+        <LazyProductFormPage mode="edit" productId={productId} justCreated={created === '1'} />
+      </ProtectedGuard>
+    );
+  },
+});
+
+const inventoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/inventory',
+  validateSearch: (search: Record<string, unknown>): InventoryFilterSearch => {
+    const st = search['status'];
+    const status: StockStatus | undefined =
+      st === 'in_stock' || st === 'low' || st === 'out_of_stock' ? st : undefined;
+    return {
+      search:
+        typeof search['search'] === 'string' && search['search'] ? search['search'] : undefined,
+      status,
+      cursor:
+        typeof search['cursor'] === 'string' && search['cursor'] ? search['cursor'] : undefined,
+      __scenario:
+        typeof search['__scenario'] === 'string' && search['__scenario']
+          ? search['__scenario']
+          : undefined,
+    };
+  },
+  component: function InventoryRouteComponent() {
+    const t = useT();
+    const navigate = useNavigate();
+    const filters = inventoryRoute.useSearch();
+
+    return (
+      <ProtectedGuard
+        breadcrumbs={[
+          {
+            label: t('nav.dashboard'),
+            href: '/',
+            onClick: (e) => {
+              e.preventDefault();
+              void navigate({ to: '/' });
+            },
+          },
+          { label: t('nav.inventory') },
+        ]}
+        pageTitle={t('inventory.title')}
+      >
+        <LazyInventoryPage
+          filters={filters}
+          onFiltersChange={(nextFilters) => {
+            void navigate({
+              to: '/inventory',
+              search: nextFilters,
+            });
+          }}
+        />
+      </ProtectedGuard>
+    );
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   dashboardRoute,
   ordersRoute,
   orderDetailRoute,
+  productsRoute,
+  productNewRoute,
+  productEditRoute,
+  inventoryRoute,
 ]);
 
 export function createAdminRouter(history?: RouterHistory) {

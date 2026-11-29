@@ -1,6 +1,8 @@
 import type {
+  AdminProductListItem,
   AuthSession,
   BulkOrderTransitionResponse,
+  BulkProductStatusResponse,
   Cart,
   DashboardLowStockItem,
   DashboardPeriod,
@@ -31,7 +33,13 @@ export const DEMO_DEFAULT_PASSWORD = 'Tezgah2026!';
 
 export interface IdempotencyRecord {
   status: number;
-  body: Order | Payment | Refund | BulkOrderTransitionResponse;
+  body:
+    | Order
+    | Payment
+    | Refund
+    | BulkOrderTransitionResponse
+    | AdminProductListItem
+    | BulkProductStatusResponse;
 }
 
 export interface ServerSessionRecord {
@@ -73,6 +81,11 @@ export class MockCommerceStore {
 
   public nowMs(): number {
     return this.currentTimeMs;
+  }
+
+  public nextTimestampIso(): string {
+    this.seq += 1;
+    return toIsoUtcString(this.currentTimeMs + this.seq * 1000);
   }
 
   public advanceTimeMs(deltaMs: number): void {
@@ -408,6 +421,7 @@ export class MockCommerceStore {
       lowStockItems,
       totalOrdersCount: tenantOrders.length,
       totalProductsCount: tenantProducts.length,
+      totalVariantsCount: this.db.inventoryLevels.filter((i) => i.tenantId === tenantId).length,
     };
   }
 }

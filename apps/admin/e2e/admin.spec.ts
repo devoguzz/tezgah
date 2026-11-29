@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -200,20 +201,26 @@ test.describe('Tezgah Admin E2E (Production Build + MSW)', () => {
           new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
       );
       await runAxeZeroViolations(`${prefix}-${theme}-1440`);
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `${prefix}-${theme}-1440.png`),
-        fullPage: true,
-      });
+      const desktopPath = path.join(ASSETS_DIR, `${prefix}-${theme}-1440.png`);
+      if (!fs.existsSync(desktopPath) || process.env['UPDATE_SCREENSHOTS'] === 'true') {
+        await page.screenshot({
+          path: desktopPath,
+          fullPage: true,
+        });
+      }
 
       await page.setViewportSize({ width: 390, height: 844 });
       await page.evaluate(
         () => new Promise<void>((r) => setTimeout(() => requestAnimationFrame(() => r()), 120)),
       );
       await runAxeZeroViolations(`${prefix}-${theme}-390`);
-      await page.screenshot({
-        path: path.join(ASSETS_DIR, `${prefix}-${theme}-390.png`),
-        fullPage: true,
-      });
+      const mobilePath = path.join(ASSETS_DIR, `${prefix}-${theme}-390.png`);
+      if (!fs.existsSync(mobilePath) || process.env['UPDATE_SCREENSHOTS'] === 'true') {
+        await page.screenshot({
+          path: mobilePath,
+          fullPage: true,
+        });
+      }
     };
 
     // --- 1. LOGIN PAGE ---

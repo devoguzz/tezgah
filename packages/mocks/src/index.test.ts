@@ -963,4 +963,480 @@ describe('@tezgah/mocks (Focused Business Rule & Session Isolation Tests)', () =
       ).toBe(404);
     });
   });
+
+  describe('9. Products CRUD, Slug/SKU Uniqueness, Staff Price Protection & Inventory Modes', () => {
+    it('lists categories, checks slug uniqueness, filters/sorts products, and creates products idempotently with field-level 409 errors', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const ownerSession = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const headers = sessionCookieHeader(ownerSession.token);
+
+      const catRes = await fetch(`${BASE}/api/admin/categories`, { headers });
+      expect(catRes.status).toBe(200);
+      const cats = ((await catRes.json()) as { items: Array<{ id: string }> }).items;
+      expect(cats.length).toBeGreaterThan(0);
+      const firstCatId = cats[0]?.id ?? '';
+
+      const existingPrd = mockStore.db.products.find((p) => p.tenantId === ayvalik.id);
+      if (!existingPrd) throw new Error('Missing seeded product');
+
+      // Slug check: existing is false, excluded self is true, fresh is true, empty is 422
+      const takenSlugRes = await fetch(
+        `${BASE}/api/admin/products/check-slug?slug=${existingPrd.slug}`,
+        { headers },
+      );
+      expect((await takenSlugRes.json()) as { available: boolean }).toMatchObject({
+        available: false,
+      });
+
+      const selfSlugRes = await fetch(
+        `${BASE}/api/admin/products/check-slug?slug=${existingPrd.slug}&excludeProductId=${existingPrd.id}`,
+        { headers },
+      );
+      expect((await selfSlugRes.json()) as { available: boolean }).toMatchObject({
+        available: true,
+      });
+
+      expect((await fetch(`${BASE}/api/admin/products/check-slug?slug=`, { headers })).status).toBe(
+        422,
+      );
+
+      // Product filters & sorts
+      for (const qs of [
+        `categoryId=${firstCatId}&status=active&stockStatus=in_stock,low&sortBy=title&sortDir=asc`,
+        `sortBy=price&sortDir=desc`,
+        `sortBy=stock&sortDir=asc`,
+        `sortDir=asc`,
+      ]) {
+        const r = await fetch(`${BASE}/api/admin/products?${qs}`, { headers });
+        expect(r.status).toBe(200);
+      }
+
+      // Missing Idempotency-Key -> 400
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/products`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({}),
+          })
+        ).status,
+      ).toBe(400);
+
+      const validPayload = {
+        title: 'Kazdağı Filtresiz Taş Baskı Zeytinyağı',
+        slug: 'kazdagi-filtresiz-tas-baski',
+        description: 'Kazdağı eteklerinden soğuk sıkım yüksek polifenollü zeytinyağı.',
+        categoryId: firstCatId,
+        status: 'active',
+        vatRatePercent: 1,
+        originRegion: 'Ayvalık / Balıkesir',
+        images: [
+          {
+            id: 'img-new-1',
+            url: 'blob:mock-kazdagi-1',
+            alt: 'Kazdağı Zeytinyağı',
+            isPrimary: true,
+            position: 0,
+          },
+        ],
+        options: [{ name: 'Hacim', values: ['500 ml', '2 L'] }],
+        variants: [
+          {
+            sku: 'AYV-KZD-500',
+            title: '500 ml',
+            optionValues: { Hacim: '500 ml' },
+            price: { amount: 72000, currency: 'TRY' },
+            compareAtPrice: { amount: 80000, currency: 'TRY' },
+            weightGrams: 900,
+            barcode: '8690999888001',
+          },
+          {
+            sku: 'AYV-KZD-2000',
+            title: '2 L',
+            optionValues: { Hacim: '2 L' },
+            price: { amount: 245000, currency: 'TRY' },
+            weightGrams: 2200,
+            barcode: '8690999888002',
+          },
+        ],
+      };
+
+      const createA = await fetch(`${BASE}/api/admin/products`, {
+        method: 'POST',
+        headers: { ...headers, 'Idempotency-Key': 'idem-prd-create-01' },
+        body: JSON.stringify(validPayload),
+      });
+      expect(createA.status).toBe(201);
+      const createdPrd = ProductSchema.parse(await createA.json());
+      expect(createdPrd.variants).toHaveLength(2);
+
+      // Idempotent replay returns same product
+      const createB = await fetch(`${BASE}/api/admin/products`, {
+        method: 'POST',
+        headers: { ...headers, 'Idempotency-Key': 'idem-prd-create-01' },
+        body: JSON.stringify(validPayload),
+      });
+      expect(ProductSchema.parse(await createB.json()).id).toBe(createdPrd.id);
+
+      // Duplicate slug -> 409 with field: 'slug'
+      const dupSlugRes = await fetch(`${BASE}/api/admin/products`, {
+        method: 'POST',
+        headers: { ...headers, 'Idempotency-Key': 'idem-prd-dup-slug' },
+        body: JSON.stringify(validPayload),
+      });
+      expect(dupSlugRes.status).toBe(409);
+      const dupSlugProb = ProblemDetailsSchema.parse(await dupSlugRes.json());
+      expect(dupSlugProb.errors?.[0]?.field).toBe('slug');
+
+      // Duplicate SKU -> 409 with field: 'variants.0.sku'
+      const dupSkuRes = await fetch(`${BASE}/api/admin/products`, {
+        method: 'POST',
+        headers: { ...headers, 'Idempotency-Key': 'idem-prd-dup-sku' },
+        body: JSON.stringify({ ...validPayload, slug: 'baska-benzersiz-slug' }),
+      });
+      expect(dupSkuRes.status).toBe(409);
+      const dupSkuProb = ProblemDetailsSchema.parse(await dupSkuRes.json());
+      expect(dupSkuProb.errors?.[0]?.field).toBe('variants.0.sku');
+    });
+
+    it('enforces staff price immutability on PUT, bulk status updates, and owner-only product deletion', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const product = mockStore.db.products.find((p) => p.tenantId === ayvalik.id);
+      const otherProduct = mockStore.db.products.filter((p) => p.tenantId === ayvalik.id)[1];
+      if (!product || !otherProduct) throw new Error('Missing products');
+
+      const staffSession = mockStore.loginAsRole(ayvalik.id, 'staff');
+      const staffHeaders = sessionCookieHeader(staffSession.token);
+
+      // Staff can update title/description when variant prices remain unchanged
+      const staffOkPut = await fetch(`${BASE}/api/admin/products/${product.id}`, {
+        method: 'PUT',
+        headers: staffHeaders,
+        body: JSON.stringify({
+          title: `${product.title} (Güncel)`,
+          slug: product.slug,
+          description: product.description,
+          categoryId: product.categoryId,
+          status: product.status,
+          vatRatePercent: product.vatRatePercent,
+          originRegion: product.originRegion,
+          images: product.images,
+          options: product.options,
+          variants: product.variants,
+        }),
+      });
+      expect(staffOkPut.status).toBe(200);
+
+      // Staff changing price on PUT -> 403
+      const staffPricePut = await fetch(`${BASE}/api/admin/products/${product.id}`, {
+        method: 'PUT',
+        headers: staffHeaders,
+        body: JSON.stringify({
+          title: product.title,
+          slug: product.slug,
+          description: product.description,
+          categoryId: product.categoryId,
+          status: product.status,
+          vatRatePercent: product.vatRatePercent,
+          originRegion: product.originRegion,
+          images: product.images,
+          options: product.options,
+          variants: product.variants.map((v, i) =>
+            i === 0 ? { ...v, price: { ...v.price, amount: v.price.amount + 5000 } } : v,
+          ),
+        }),
+      });
+      expect(staffPricePut.status).toBe(403);
+
+      // Admin cannot delete product -> 403
+      const adminSession = mockStore.loginAsRole(ayvalik.id, 'admin');
+      const adminHeaders = sessionCookieHeader(adminSession.token);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/products/${product.id}`, {
+            method: 'DELETE',
+            headers: adminHeaders,
+          })
+        ).status,
+      ).toBe(403);
+
+      // Owner can bulk archive/activate and delete product
+      const ownerSession = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const ownerHeaders = sessionCookieHeader(ownerSession.token);
+
+      // Duplicate slug on PUT -> 409
+      const putDupSlug = await fetch(`${BASE}/api/admin/products/${product.id}`, {
+        method: 'PUT',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          title: product.title,
+          slug: otherProduct.slug,
+          description: product.description,
+          categoryId: product.categoryId,
+          status: product.status,
+          vatRatePercent: product.vatRatePercent,
+          originRegion: product.originRegion,
+          images: product.images,
+          options: product.options,
+          variants: product.variants,
+        }),
+      });
+      expect(putDupSlug.status).toBe(409);
+
+      const bulkRes = await fetch(`${BASE}/api/admin/products/bulk-status`, {
+        method: 'POST',
+        headers: { ...ownerHeaders, 'Idempotency-Key': 'idem-bulk-prd-01' },
+        body: JSON.stringify({ productIds: [product.id, otherProduct.id], status: 'archived' }),
+      });
+      expect(bulkRes.status).toBe(200);
+
+      const delRes = await fetch(`${BASE}/api/admin/products/${otherProduct.id}`, {
+        method: 'DELETE',
+        headers: ownerHeaders,
+      });
+      expect(delRes.status).toBe(200);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/products/${otherProduct.id}`, {
+            method: 'DELETE',
+            headers: ownerHeaders,
+          })
+        ).status,
+      ).toBe(404);
+    });
+
+    it('supports inventory increase/decrease/set modes with AuditEvents, threshold updates, and active cart reservations', async () => {
+      const ayvalik = mockStore.db.tenants[0];
+      if (!ayvalik) throw new Error('Missing Ayvalık tenant');
+      const staffSession = mockStore.loginAsRole(ayvalik.id, 'staff');
+      const headers = sessionCookieHeader(staffSession.token);
+
+      // Reservations list
+      const resList = await fetch(`${BASE}/api/admin/inventory/reservations`, { headers });
+      expect(resList.status).toBe(200);
+      const resItems = ((await resList.json()) as { items: Array<{ variantId: string }> }).items;
+      expect(resItems.length).toBeGreaterThan(0);
+
+      // Filtered inventory list (?status=low)
+      const lowInvRes = await fetch(
+        `${BASE}/api/admin/inventory?status=low&sortBy=available&sortDir=asc`,
+        { headers },
+      );
+      expect(lowInvRes.status).toBe(200);
+      const lowItems = (
+        (await lowInvRes.json()) as {
+          items: Array<{ variantId: string; sku: string; onHand: number }>;
+        }
+      ).items;
+      const targetVar = lowItems[0];
+      if (!targetVar) throw new Error('Expected at least one low stock item');
+
+      // Increase, set, decrease modes + audit trail check
+      const incRes = await fetch(`${BASE}/api/admin/inventory/adjust`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          variantId: targetVar.variantId,
+          mode: 'increase',
+          quantity: 30,
+          reasonCode: 'restock',
+          reason: 'Yeni hasat tedarik girişi',
+        }),
+      });
+      expect(incRes.status).toBe(200);
+
+      const setRes = await fetch(`${BASE}/api/admin/inventory/adjust`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          variantId: targetVar.variantId,
+          mode: 'set',
+          quantity: 25,
+          reasonCode: 'recount',
+          reason: 'Depo sayım eşitlemesi',
+        }),
+      });
+      expect(setRes.status).toBe(200);
+
+      // Decreasing below 0 -> 422
+      const negRes = await fetch(`${BASE}/api/admin/inventory/adjust`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          variantId: targetVar.variantId,
+          mode: 'decrease',
+          quantity: 999,
+          reasonCode: 'damage',
+          reason: 'Kırık şişe düşümü',
+        }),
+      });
+      expect(negRes.status).toBe(422);
+
+      // Update threshold
+      const threshRes = await fetch(
+        `${BASE}/api/admin/inventory/${targetVar.variantId}/threshold`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ lowStockThreshold: 18 }),
+        },
+      );
+      expect(threshRes.status).toBe(200);
+
+      // Audit events recorded for variantId (both staff for var_ and owner for tenant-wide)
+      const staffVarAudit = await fetch(
+        `${BASE}/api/admin/audit?entityId=${targetVar.variantId}&limit=10`,
+        { headers },
+      );
+      expect(staffVarAudit.status).toBe(200);
+      expect((await fetch(`${BASE}/api/admin/audit?limit=5`, { headers })).status).toBe(403);
+
+      // Cover 404 & 422 validation branches across new product & inventory endpoints
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/inventory/adjust`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ variantId: targetVar.variantId, reason: 'Eksik miktar' }),
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/inventory/${targetVar.variantId}/threshold`, {
+            method: 'PATCH',
+            headers,
+            body: JSON.stringify({ lowStockThreshold: -5 }),
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(
+            `${BASE}/api/admin/inventory/${targetVar.variantId.replace(/.$/, 'Z')}/threshold`,
+            {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({ lowStockThreshold: 10 }),
+            },
+          )
+        ).status,
+      ).toBe(404);
+      expect(
+        (await fetch(`${BASE}/api/admin/inventory?__scenario=empty`, { headers })).status,
+      ).toBe(200);
+      expect((await fetch(`${BASE}/api/admin/inventory?limit=999`, { headers })).status).toBe(422);
+      expect(
+        (await fetch(`${BASE}/api/admin/inventory?search=${targetVar.sku}`, { headers })).status,
+      ).toBe(200);
+
+      const ownerSession = mockStore.loginAsRole(ayvalik.id, 'owner');
+      const ownerHeaders = sessionCookieHeader(ownerSession.token);
+      expect(
+        (await fetch(`${BASE}/api/admin/products?limit=999`, { headers: ownerHeaders })).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/products`, {
+            method: 'POST',
+            headers: { ...ownerHeaders, 'Idempotency-Key': 'idem-bad-prd-body' },
+            body: JSON.stringify({ title: 'X' }),
+          })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/products/bulk-status`, {
+            method: 'POST',
+            headers: { ...ownerHeaders, 'Idempotency-Key': 'idem-bad-bulk' },
+            body: JSON.stringify({ productIds: [] }),
+          })
+        ).status,
+      ).toBe(422);
+      const anyPrd = mockStore.db.products.find((p) => p.tenantId === ayvalik.id);
+      if (!anyPrd) throw new Error('Expected product');
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/products/${anyPrd.id.replace(/.$/, 'Z')}`, {
+            method: 'PUT',
+            headers: ownerHeaders,
+            body: JSON.stringify({}),
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/products/${anyPrd.id}`, {
+            method: 'PUT',
+            headers: ownerHeaders,
+            body: JSON.stringify({ title: 'X' }),
+          })
+        ).status,
+      ).toBe(422);
+      // Duplicate SKU on PUT -> 409, plus adding a new variant on PUT
+      const secondPrd = mockStore.db.products.filter((p) => p.tenantId === ayvalik.id)[1];
+      const secondSku = secondPrd?.variants[0]?.sku ?? 'DUP-SKU';
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/products/${anyPrd.id}`, {
+            method: 'PUT',
+            headers: ownerHeaders,
+            body: JSON.stringify({
+              title: anyPrd.title,
+              slug: anyPrd.slug,
+              description: anyPrd.description,
+              categoryId: anyPrd.categoryId,
+              status: anyPrd.status,
+              vatRatePercent: anyPrd.vatRatePercent,
+              originRegion: anyPrd.originRegion,
+              images: anyPrd.images,
+              options: anyPrd.options,
+              variants: [{ ...anyPrd.variants[0], sku: secondSku }],
+            }),
+          })
+        ).status,
+      ).toBe(409);
+
+      expect(
+        (
+          await fetch(`${BASE}/api/admin/products/${anyPrd.id}`, {
+            method: 'PUT',
+            headers: ownerHeaders,
+            body: JSON.stringify({
+              title: anyPrd.title,
+              slug: anyPrd.slug,
+              description: anyPrd.description,
+              categoryId: anyPrd.categoryId,
+              status: anyPrd.status,
+              vatRatePercent: anyPrd.vatRatePercent,
+              originRegion: anyPrd.originRegion,
+              images: anyPrd.images,
+              options: anyPrd.options,
+              variants: [
+                ...anyPrd.variants,
+                {
+                  sku: 'AYV-NEW-EXTRA-99',
+                  title: '5 L Özel Seri',
+                  price: { amount: 450000, currency: 'TRY' },
+                  weightGrams: 4800,
+                  barcode: '8690777666555',
+                },
+              ],
+            }),
+          })
+        ).status,
+      ).toBe(200);
+
+      const auditRes = await fetch(
+        `${BASE}/api/admin/audit?entityId=${targetVar.variantId}&limit=10`,
+        { headers: ownerHeaders },
+      );
+      expect(auditRes.status).toBe(200);
+      const auditItems = ((await auditRes.json()) as { items: Array<{ action: string }> }).items;
+      expect(auditItems.some((e) => e.action === 'inventory.adjusted')).toBe(true);
+      expect(auditItems.some((e) => e.action === 'inventory.threshold.updated')).toBe(true);
+    });
+  });
 });
