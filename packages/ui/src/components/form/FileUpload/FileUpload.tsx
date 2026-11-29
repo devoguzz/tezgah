@@ -156,10 +156,7 @@ export function FileUpload({
           </div>
 
           {files.length > 0 && (
-            <ul
-              className="grid grid-cols-1 sm:grid-cols-2 gap-[var(--tz-space-2)]"
-              aria-label={listAriaLabel}
-            >
+            <ul className="flex flex-col gap-[var(--tz-space-2)]" aria-label={listAriaLabel}>
               {files.map((file, idx) => (
                 <li
                   key={file.id ?? `${file.name}-${idx}`}

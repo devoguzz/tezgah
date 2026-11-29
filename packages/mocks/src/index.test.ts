@@ -1226,7 +1226,9 @@ describe('@tezgah/mocks (Focused Business Rule & Session Isolation Tests)', () =
       );
       expect(lowInvRes.status).toBe(200);
       const lowItems = (
-        (await lowInvRes.json()) as { items: Array<{ variantId: string; onHand: number }> }
+        (await lowInvRes.json()) as {
+          items: Array<{ variantId: string; sku: string; onHand: number }>;
+        }
       ).items;
       const targetVar = lowItems[0];
       if (!targetVar) throw new Error('Expected at least one low stock item');
