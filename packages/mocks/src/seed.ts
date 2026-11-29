@@ -1090,6 +1090,39 @@ export function generateDeterministicSeed(seed = 20261128): MockDatabaseSnapshot
         after: { productsCount: tenantProducts.length, ordersCount: cfg.ordersTarget },
         createdAt: tenant.createdAt,
       });
+
+      // Add initial order audit events for recent orders so Order Detail Timeline is rich
+      const tenantOrders = orders.filter((o) => o.tenantId === tenant.id).slice(0, 40);
+      for (const ord of tenantOrders) {
+        auditEvents.push({
+          id: nextId('evt'),
+          tenantId: tenant.id,
+          actorUserId: leadUser.id,
+          actorName: leadUser.fullName,
+          actorRole: 'owner',
+          entityType: 'order',
+          entityId: ord.id,
+          action: 'order.created',
+          before: null,
+          after: { status: 'pending', orderNumber: ord.orderNumber },
+          createdAt: ord.createdAt,
+        });
+        if (ord.status !== 'pending') {
+          auditEvents.push({
+            id: nextId('evt'),
+            tenantId: tenant.id,
+            actorUserId: leadUser.id,
+            actorName: leadUser.fullName,
+            actorRole: 'owner',
+            entityType: 'order',
+            entityId: ord.id,
+            action: 'order.status.transition',
+            before: { status: 'pending' },
+            after: { status: ord.status },
+            createdAt: ord.updatedAt,
+          });
+        }
+      }
     }
 
     stats.push({
@@ -1108,6 +1141,27 @@ export function generateDeterministicSeed(seed = 20261128): MockDatabaseSnapshot
   }
 
   orders.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  // Grant multi-tenant memberships to lead owners so tenant switching in TopBar works seamlessly
+  const sinanUser = users.find((u) => u.email === 'sinan@ayvalikzeytinevi.com.tr');
+  if (sinanUser) {
+    memberships.push(
+      {
+        userId: sinanUser.id,
+        tenantId: tenantAvanos.id,
+        role: 'owner',
+        title: 'Kurucu Ortak & Danışman',
+        joinedAt: tenantAvanos.createdAt,
+      },
+      {
+        userId: sinanUser.id,
+        tenantId: tenantBerlin.id,
+        role: 'admin',
+        title: 'Ege Tedarik Direktörü',
+        joinedAt: tenantBerlin.createdAt,
+      },
+    );
+  }
 
   const snapshot: MockDatabaseSnapshot = {
     tenants,

@@ -113,7 +113,7 @@ export function FileUpload({
                         className="w-[var(--tz-space-10)] h-[var(--tz-space-10)] object-cover rounded-[var(--tz-radius-sm)] border border-[var(--tz-border-subtle)]"
                       />
                     ) : (
-                      <div className="w-[var(--tz-space-10)] h-[var(--tz-space-10)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-neutral-3)] flex items-center justify-center tz-text-xs font-[var(--tz-font-mono)] text-[var(--tz-text-secondary)]">
+                      <div className="w-[var(--tz-space-10)] h-[var(--tz-space-10)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-neutral-3)] flex items-center justify-center tz-text-xs font-mono text-[var(--tz-text-secondary)]">
                         IMG
                       </div>
                     )}
@@ -121,7 +121,7 @@ export function FileUpload({
                       <span className="tz-text-xs font-[var(--tz-weight-medium)] text-[var(--tz-text-primary)] truncate">
                         {file.name}
                       </span>
-                      <span className="tz-text-xs text-[var(--tz-text-muted)] font-[var(--tz-font-mono)]">
+                      <span className="tz-text-xs text-[var(--tz-text-muted)] font-mono">
                         {Math.max(1, Math.round(file.sizeBytes / 1024))} KB
                       </span>
                     </div>

@@ -42,7 +42,7 @@ export function ErrorState({
         {description}
       </p>
       {errorCode && (
-        <span className="mt-[var(--tz-space-2)] px-[var(--tz-space-2)] py-[var(--tz-space-0-5)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface)] text-[var(--tz-text-secondary)] font-[var(--tz-font-mono)] tz-text-xs border border-[var(--tz-border-default)]">
+        <span className="mt-[var(--tz-space-2)] px-[var(--tz-space-2)] py-[var(--tz-space-0-5)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface)] text-[var(--tz-text-secondary)] font-mono tz-text-xs border border-[var(--tz-border-default)]">
           Kod: {errorCode}
         </span>
       )}

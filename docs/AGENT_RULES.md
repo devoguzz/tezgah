@@ -47,8 +47,10 @@ Avrupa'daki gerçekçi küçük işletmelere uygun olsun.
 2. Hiçbir iddiayı kanıtsız yazma. "Testler geçti" diyorsan komutun gerçek çıktısını
    rapora ekle. Çalıştıramadığın bir şeyi "Yapılmadı" olarak işaretle.
 3. Git:
-   - Her prompta main'den yeni bir branch açarak başla (örnek: feat/01-design-system).
-     Başlamadan önce `git status` temiz olmalı ve main güncel olmalı.
+   - Her prompta güncel main'den başla: `git switch main && git pull`, sonra yeni branch
+     (örnek: feat/01-design-system). Başlamadan önce `git status` temiz olmalı ve main
+     güncel olmalı. main'de bir önceki promptun değişiklikleri yoksa DUR ve bana sor.
+     Asla başka bir feature branch'inden branch açma.
    - İşi Conventional Commits biçiminde (İngilizce), küçük ve anlamlı commit'lere böl.
      Her commit kendi başına derlenebilir olsun.
    - ASLA push etme, PR açma, main'e merge etme, force push yapma ya da geçmişi

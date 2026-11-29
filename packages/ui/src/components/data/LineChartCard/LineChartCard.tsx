@@ -30,7 +30,7 @@ export function LineChartCard({
   width = '100%',
 }: TokenChartProps): React.JSX.Element {
   return (
-    <div className="p-[var(--tz-space-4)] rounded-[var(--tz-radius-default)] border border-[var(--tz-border-default)] bg-[var(--tz-bg-surface)]">
+    <div className="min-w-0 overflow-hidden p-[var(--tz-space-4)] rounded-[var(--tz-radius-default)] border border-[var(--tz-border-default)] bg-[var(--tz-bg-surface)]">
       <div className="mb-[var(--tz-space-4)]">
         <h2 className="tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)]">
           {title}
@@ -41,14 +41,31 @@ export function LineChartCard({
         <ResponsiveContainer
           width={width}
           height={height}
-          minWidth={240}
+          minWidth={0}
           minHeight={160}
           initialDimension={{ width: typeof width === 'number' ? width : 560, height }}
         >
-          <RechartsLineChart data={data}>
+          <RechartsLineChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
             <CartesianGrid stroke="var(--tz-border-subtle)" strokeDasharray="3 3" />
-            <XAxis dataKey="label" stroke="var(--tz-text-muted)" fontSize={12} tickLine={false} />
-            <YAxis stroke="var(--tz-text-muted)" fontSize={12} tickLine={false} />
+            <XAxis
+              dataKey="label"
+              stroke="var(--tz-text-muted)"
+              fontSize={11}
+              tickLine={false}
+              axisLine={{ stroke: 'var(--tz-border-subtle)' }}
+            />
+            <YAxis
+              stroke="var(--tz-text-muted)"
+              fontSize={11}
+              width={52}
+              tickLine={false}
+              axisLine={false}
+              tickFormatter={(v: number) =>
+                Math.abs(v) >= 10000
+                  ? new Intl.NumberFormat('tr-TR', { notation: 'compact' }).format(v)
+                  : String(v)
+              }
+            />
             <RechartsTooltip
               contentStyle={{
                 backgroundColor: 'var(--tz-bg-surface-elevated)',
@@ -56,13 +73,15 @@ export function LineChartCard({
                 color: 'var(--tz-text-primary)',
                 borderRadius: 'var(--tz-radius-default)',
               }}
+              itemStyle={{ color: 'var(--tz-text-primary)' }}
+              labelStyle={{ color: 'var(--tz-text-secondary)' }}
             />
             <Line
               type="monotone"
               dataKey="value"
-              stroke="var(--tz-accent-9)"
+              stroke="var(--tz-accent-8)"
               strokeWidth={2}
-              dot={{ fill: 'var(--tz-accent-9)', r: 3 }}
+              dot={{ fill: 'var(--tz-accent-8)', r: 3 }}
             />
           </RechartsLineChart>
         </ResponsiveContainer>

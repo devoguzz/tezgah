@@ -1,0 +1,5 @@
+@import '@tezgah/ui/styles.css';
+@import 'tailwindcss/theme' layer(theme);
+@import '@tezgah/ui/theme.css';
+@import 'tailwindcss/utilities' layer(utilities);
+@source '../../../packages/ui/src';

@@ -11,7 +11,9 @@
     },
     "lint": {},
     "typecheck": {},
-    "test": {},
+    "test": {
+      "dependsOn": ["^build"]
+    },
     "storybook": {
       "cache": false,
       "persistent": true

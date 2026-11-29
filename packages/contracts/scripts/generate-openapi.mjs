@@ -8,14 +8,10 @@ const OPENAPI_OUT_PATH = path.resolve(ROOT_DIR, 'docs/api/openapi.json');
 const README_OUT_PATH = path.resolve(ROOT_DIR, 'docs/api/README.md');
 const CHECK_MODE = process.argv.includes('--check');
 
-/**
- * Dynamically imports the TypeScript catalog via Vite/Vitest or parses the catalog
- * structure to generate the canonical OpenAPI 3.1 JSON and endpoint table README.
- */
 async function loadOpenApiDocument() {
   const catalogSource = fs.readFileSync(CATALOG_PATH, 'utf8');
   const entryRegex =
-    /(\w+):\s*\{\s*id:\s*'(\w+)',\s*group:\s*'(admin|storefront)',\s*method:\s*'(GET|POST|PATCH|PUT|DELETE)',\s*path:\s*'([^']+)',\s*summary:\s*'([^']+)',\s*requiresIdempotencyKey:\s*(true|false),(?:\s*requiredHeader:\s*'([^']+)',)?[\s\S]*?responseStatus:\s*(\d+),\s*errorStatuses:\s*\[([^\]]+)\]/g;
+    /(\w+):\s*\{\s*id:\s*'(\w+)',\s*group:\s*'(auth|admin|storefront)',\s*method:\s*'(GET|POST|PATCH|PUT|DELETE)',\s*path:\s*'([^']+)',\s*summary:\s*'([^']+)',\s*requiresIdempotencyKey:\s*(true|false),(?:\s*requiresSessionCookie:\s*(true|false),)?[\s\S]*?responseStatus:\s*(\d+),\s*errorStatuses:\s*\[([^\]]+)\]/g;
 
   const endpoints = [];
   let match;
@@ -29,7 +25,7 @@ async function loadOpenApiDocument() {
       routePath,
       summary,
       requiresIdem,
-      requiredHeader,
+      requiresSessionCookie,
       responseStatus,
       errorStatusesRaw,
     ] = match;
@@ -41,7 +37,7 @@ async function loadOpenApiDocument() {
       path: routePath,
       summary,
       requiresIdempotencyKey: requiresIdem === 'true',
-      requiredHeader: requiredHeader ?? null,
+      requiresSessionCookie: requiresSessionCookie === 'true',
       responseStatus: Number(responseStatus),
       errorStatuses: errorStatusesRaw
         .split(',')
@@ -64,15 +60,6 @@ async function loadOpenApiDocument() {
         in: 'path',
         required: true,
         schema: { type: 'string' },
-      });
-    }
-    if (ep.requiredHeader) {
-      parameters.push({
-        name: ep.requiredHeader,
-        in: 'header',
-        required: true,
-        description: 'Active tenant ULID (`ten_...`) for strict multi-tenant isolation',
-        schema: { type: 'string', pattern: '^ten_[0-9A-HJKMNP-TV-Z]{26}$' },
       });
     }
     if (ep.requiresIdempotencyKey) {
@@ -113,6 +100,7 @@ async function loadOpenApiDocument() {
       summary: ep.summary,
       parameters,
       responses,
+      ...(ep.requiresSessionCookie ? { security: [{ cookieAuth: [] }] } : {}),
     };
 
     if (ep.method === 'POST' || ep.method === 'PATCH' || ep.method === 'PUT') {
@@ -133,17 +121,29 @@ async function loadOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'Tezgah Multi-Tenant Commerce API',
-      version: '0.2.0',
+      version: '0.3.0',
       description:
         'Single-source-of-truth OpenAPI 3.1 contract generated from @tezgah/contracts Zod catalog.',
     },
     servers: [{ url: 'https://api.tezgah.app', description: 'Production & MSW Contract Base' }],
     tags: [
+      {
+        name: 'auth',
+        description: 'Session Cookie Authentication & Tenant Switching (/api/auth/...)',
+      },
       { name: 'admin', description: 'Tenant Admin Operations API (/api/admin/...)' },
       { name: 'storefront', description: 'Customer Storefront API (/api/store/:tenantSlug/...)' },
     ],
     paths,
     components: {
+      securitySchemes: {
+        cookieAuth: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'tezgah_session',
+          description: 'Session token resolving active user and tenant membership on server',
+        },
+      },
       schemas: {
         Money: {
           type: 'object',
@@ -187,33 +187,40 @@ async function loadOpenApiDocument() {
 }
 
 function buildApiReadme(endpoints) {
+  const authEps = endpoints.filter((e) => e.group === 'auth');
   const adminEps = endpoints.filter((e) => e.group === 'admin');
   const storeEps = endpoints.filter((e) => e.group === 'storefront');
 
   const formatRow = (e) =>
-    `| \`${e.id}\` | \`${e.method}\` | \`${e.path}\` | ${e.requiredHeader ? `\`${e.requiredHeader}\`` : '—'} | ${e.requiresIdempotencyKey ? 'Zorunlu (`Idempotency-Key`)' : 'Hayır'} | \`${e.responseStatus}\` | ${e.errorStatuses.map((s) => `\`${s}\``).join(', ')} | ${e.summary} |`;
+    `| \`${e.id}\` | \`${e.method}\` | \`${e.path}\` | ${e.requiresSessionCookie ? '`tezgah_session` (Cookie)' : '—'} | ${e.requiresIdempotencyKey ? 'Zorunlu (`Idempotency-Key`)' : 'Hayır'} | \`${e.responseStatus}\` | ${e.errorStatuses.map((s) => `\`${s}\``).join(', ')} | ${e.summary} |`;
 
   return `# Tezgah API Sözleşmesi (OpenAPI 3.1)
 
 Bu klasördeki \`openapi.json\` dosyası ve aşağıdaki uç nokta tabloları \`packages/contracts/src/catalog.ts\` içindeki tek kaynaklı (single source of truth) Zod API kataloğundan \`pnpm openapi:generate\` komutuyla otomatik üretilir. CI ve pre-push aşamalarında \`pnpm openapi:check\` ile belgenin güncel olduğu doğrulanır.
 
-## 1. Admin Uç Noktaları (\`/api/admin/...\`)
+## 1. Kimlik Doğrulama ve Oturum Uç Noktaları (\`/api/auth/...\`)
 
-| İşlem Kimliği (\`operationId\`) | Metot | Yol (\`path\`) | Kiracı Başlığı | Idempotency-Key | Başarı | Hata Durumları (RFC 9457) | Açıklama |
+| İşlem Kimliği (\`operationId\`) | Metot | Yol (\`path\`) | Oturum Çerezi | Idempotency-Key | Başarı | Hata Durumları (RFC 9457) | Açıklama |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+${authEps.map(formatRow).join('\n')}
+
+## 2. Admin Uç Noktaları (\`/api/admin/...\`)
+
+| İşlem Kimliği (\`operationId\`) | Metot | Yol (\`path\`) | Oturum Çerezi | Idempotency-Key | Başarı | Hata Durumları (RFC 9457) | Açıklama |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 ${adminEps.map(formatRow).join('\n')}
 
-## 2. Storefront Uç Noktaları (\`/api/store/:tenantSlug/...\`)
+## 3. Storefront Uç Noktaları (\`/api/store/:tenantSlug/...\`)
 
-| İşlem Kimliği (\`operationId\`) | Metot | Yol (\`path\`) | Kiracı Başlığı | Idempotency-Key | Başarı | Hata Durumları (RFC 9457) | Açıklama |
+| İşlem Kimliği (\`operationId\`) | Metot | Yol (\`path\`) | Oturum Çerezi | Idempotency-Key | Başarı | Hata Durumları (RFC 9457) | Açıklama |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 ${storeEps.map(formatRow).join('\n')}
 
-## 3. Ortak Sözleşme Kuralları
+## 4. Ortak Sözleşme Kuralları
 
 - **Para Birimi**: Tutarlar asla kayan noktalı (\`float\`) sayı olarak taşınmaz; \`{ amount: <tamsayı kuruş/cent>, currency: "TRY" | "EUR" | "USD" }\` biçimindedir.
-- **Kiracı İzolasyonu**: Tüm \`/api/admin/*\` uç noktaları \`X-Tenant-Id: ten_<ULID>\` başlığı gerektirir. Başka bir kiracıya ait kayıt sorgulandığında bilgi sızdırmamak için \`404 Not Found\` döner.
-- **İdempotensi (Idempotency)**: Sipariş oluşturma, ödeme başlatma ve iade oluşturma uç noktalarında \`Idempotency-Key\` başlığı zorunludur. Aynı anahtarla tekrarlanan istekler ikinci bir kayıt oluşturmaz, ilk üretilen cevabı döner.
+- **Oturum Tabanlı Kiracı İzolasyonu (ADR 0006)**: İstemciden gelen \`X-Tenant-Id\` başlığına güvenilmez. Tüm \`/api/admin/*\` uç noktaları \`tezgah_session\` oturum çerezini okur ve aktif kiracı ile kullanıcı rolünü sunucu tarafındaki \`Membership\` kaydından çözer. Kiracı değiştirme yalnızca \`POST /api/auth/switch-tenant\` ile kullanıcının üyesi olduğu kiracılara yapılabilir.
+- **İdempotensi (Idempotency)**: Sipariş oluşturma, durum geçişi, toplu durum geçişi, ödeme başlatma ve iade oluşturma uç noktalarında \`Idempotency-Key\` başlığı zorunludur.
 - **Hata Biçimi**: Tüm \`4xx\` ve \`5xx\` yanıtları **RFC 9457 Problem Details** (\`application/problem+json\`) şemasına uyar.
 `;
 }

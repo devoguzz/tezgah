@@ -1,0 +1,84 @@
+/* ==========================================================================
+   TAILWIND V4 @theme MAPPING (Strictly bound to CSS custom properties)
+   Shared across @tezgah/ui and consuming apps (admin, storefront).
+   ========================================================================== */
+@theme {
+  --font-sans: var(--tz-font-sans);
+  --font-mono: var(--tz-font-mono);
+  --font-serif: var(--tz-font-serif);
+  --font-heading: var(--tz-font-heading);
+
+  --color-canvas: var(--tz-bg-canvas);
+  --color-surface: var(--tz-bg-surface);
+  --color-surface-subtle: var(--tz-bg-surface-subtle);
+  --color-surface-hover: var(--tz-bg-surface-hover);
+  --color-surface-active: var(--tz-bg-surface-active);
+  --color-surface-elevated: var(--tz-bg-surface-elevated);
+
+  --color-border-subtle: var(--tz-border-subtle);
+  --color-border-default: var(--tz-border-default);
+  --color-border-strong: var(--tz-border-strong);
+  --color-border-focus: var(--tz-border-focus);
+
+  --color-text-primary: var(--tz-text-primary);
+  --color-text-secondary: var(--tz-text-secondary);
+  --color-text-muted: var(--tz-text-muted);
+  --color-text-disabled: var(--tz-text-disabled);
+  --color-text-on-accent: var(--tz-text-on-accent);
+
+  --color-accent-1: var(--tz-accent-1);
+  --color-accent-2: var(--tz-accent-2);
+  --color-accent-3: var(--tz-accent-3);
+  --color-accent-4: var(--tz-accent-4);
+  --color-accent-5: var(--tz-accent-5);
+  --color-accent-6: var(--tz-accent-6);
+  --color-accent-7: var(--tz-accent-7);
+  --color-accent-8: var(--tz-accent-8);
+  --color-accent-9: var(--tz-accent-9);
+  --color-accent-10: var(--tz-accent-10);
+  --color-accent-11: var(--tz-accent-11);
+  --color-accent-12: var(--tz-accent-12);
+
+  --color-neutral-1: var(--tz-neutral-1);
+  --color-neutral-2: var(--tz-neutral-2);
+  --color-neutral-3: var(--tz-neutral-3);
+  --color-neutral-4: var(--tz-neutral-4);
+  --color-neutral-5: var(--tz-neutral-5);
+  --color-neutral-6: var(--tz-neutral-6);
+  --color-neutral-7: var(--tz-neutral-7);
+  --color-neutral-8: var(--tz-neutral-8);
+  --color-neutral-9: var(--tz-neutral-9);
+  --color-neutral-10: var(--tz-neutral-10);
+  --color-neutral-11: var(--tz-neutral-11);
+  --color-neutral-12: var(--tz-neutral-12);
+
+  --color-success-subtle: var(--tz-success-subtle);
+  --color-success-border: var(--tz-success-border);
+  --color-success-text: var(--tz-success-text);
+  --color-success-solid: var(--tz-success-solid);
+
+  --color-warning-subtle: var(--tz-warning-subtle);
+  --color-warning-border: var(--tz-warning-border);
+  --color-warning-text: var(--tz-warning-text);
+  --color-warning-solid: var(--tz-warning-solid);
+
+  --color-critical-subtle: var(--tz-critical-subtle);
+  --color-critical-border: var(--tz-critical-border);
+  --color-critical-text: var(--tz-critical-text);
+  --color-critical-solid: var(--tz-critical-solid);
+
+  --color-info-subtle: var(--tz-info-subtle);
+  --color-info-border: var(--tz-info-border);
+  --color-info-text: var(--tz-info-text);
+  --color-info-solid: var(--tz-info-solid);
+
+  --radius-sm: var(--tz-radius-sm);
+  --radius-md: var(--tz-radius-md);
+  --radius-lg: var(--tz-radius-lg);
+  --radius-xl: var(--tz-radius-xl);
+  --radius-pill: var(--tz-radius-pill);
+
+  --shadow-popover: var(--tz-shadow-popover);
+  --shadow-dialog: var(--tz-shadow-dialog);
+  --shadow-toast: var(--tz-shadow-toast);
+}

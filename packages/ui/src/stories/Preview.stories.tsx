@@ -723,7 +723,7 @@ function StorefrontPreviewComposition(): React.JSX.Element {
                   strokeWidth="2"
                 />
               </svg>
-              <span className="tz-text-xs font-[var(--tz-font-mono)] text-[var(--tz-text-secondary)] mt-[var(--tz-space-3)]">
+              <span className="tz-text-xs font-mono text-[var(--tz-text-secondary)] mt-[var(--tz-space-3)]">
                 {selectedThumb === 0
                   ? 'AYV-EH-500 · Koyu UV Korumalı Cam Şişe'
                   : selectedThumb === 1
@@ -758,7 +758,7 @@ function StorefrontPreviewComposition(): React.JSX.Element {
           {/* Product Details & Purchase Controls */}
           <div className="lg:col-span-5 flex flex-col justify-between gap-[var(--tz-space-6)]">
             <div className="flex flex-col gap-[var(--tz-space-3)]">
-              <span className="tz-text-xs font-[var(--tz-font-mono)] text-[var(--tz-text-muted)]">
+              <span className="tz-text-xs font-mono text-[var(--tz-text-muted)]">
                 SKU: AYV-EH-2026
               </span>
               <h1
@@ -771,7 +771,7 @@ function StorefrontPreviewComposition(): React.JSX.Element {
               </h1>
 
               <div className="flex items-baseline gap-[var(--tz-space-3)] pt-[var(--tz-space-1)]">
-                <span className="tz-text-2xl font-[var(--tz-font-mono)] font-[var(--tz-weight-semibold)] tz-tabular-nums">
+                <span className="tz-text-2xl font-mono font-[var(--tz-weight-semibold)] tz-tabular-nums">
                   {formatCurrency(variantPrices[selectedVariant], currency, locale)}
                 </span>
                 <span className="tz-text-xs text-[var(--tz-text-muted)]">
@@ -856,7 +856,7 @@ function StorefrontPreviewComposition(): React.JSX.Element {
             >
               {isTr ? '2026 Hasat Seçkisi (8 Ürün)' : '2026 Harvest Collection (8 Products)'}
             </h2>
-            <span className="tz-text-xs text-[var(--tz-text-secondary)] font-[var(--tz-font-mono)]">
+            <span className="tz-text-xs text-[var(--tz-text-secondary)] font-mono">
               {isTr ? '8 ürün listeleniyor' : 'Showing 8 items'}
             </span>
           </div>
@@ -894,7 +894,7 @@ function StorefrontPreviewComposition(): React.JSX.Element {
                 </div>
 
                 <div className="px-[var(--tz-space-4)] pb-[var(--tz-space-4)] pt-[var(--tz-space-2)] flex items-center justify-between border-t border-[var(--tz-border-subtle)]">
-                  <span className="tz-text-base font-[var(--tz-font-mono)] font-[var(--tz-weight-semibold)] tz-tabular-nums">
+                  <span className="tz-text-base font-mono font-[var(--tz-weight-semibold)] tz-tabular-nums">
                     {formatCurrency(isTr ? product.priceTry : product.priceEur, currency, locale)}
                   </span>
                   <Button variant="secondary" size="sm">

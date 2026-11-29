@@ -8,6 +8,7 @@ import type { SideNavItem } from '../SideNav';
 
 export interface TopBarProps {
   storeName: string;
+  hideDesktopStoreName?: boolean;
   tenantSubtitle?: string;
   searchPlaceholder?: string;
   onOpenCommandPalette?: () => void;
@@ -21,6 +22,7 @@ export interface TopBarProps {
 
 export function TopBar({
   storeName,
+  hideDesktopStoreName = false,
   tenantSubtitle,
   searchPlaceholder = 'Sipariş, müşteri veya ürün ara...',
   onOpenCommandPalette,
@@ -88,7 +90,7 @@ export function TopBar({
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.badge !== undefined && (
-                      <span className="px-[var(--tz-space-1)] py-[var(--tz-space-0-5)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface-subtle)] border border-[var(--tz-border-subtle)] tz-text-xs font-[var(--tz-font-mono)] tz-tabular-nums">
+                      <span className="px-[var(--tz-space-1)] py-[var(--tz-space-0-5)] rounded-[var(--tz-radius-sm)] bg-[var(--tz-bg-surface-subtle)] border border-[var(--tz-border-subtle)] tz-text-xs font-mono tz-tabular-nums">
                         {item.badge}
                       </span>
                     )}
@@ -99,7 +101,12 @@ export function TopBar({
           </div>
         )}
 
-        <span className="tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)] truncate">
+        <span
+          className={cn(
+            'tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)] truncate',
+            hideDesktopStoreName && 'lg:hidden',
+          )}
+        >
           {storeName}
         </span>
 

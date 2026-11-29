@@ -17,6 +17,7 @@
       "default": "./dist/index.js"
     },
     "./styles.css": "./dist/index.css",
+    "./theme.css": "./src/tokens/theme.css",
     "./fonts/*": "./dist/fonts/*"
   },
   "scripts": {

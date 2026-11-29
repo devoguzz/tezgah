@@ -26,7 +26,7 @@ export function Pagination({
       aria-label="Sayfalama"
       className="flex flex-wrap items-center justify-between gap-[var(--tz-space-3)] py-[var(--tz-space-2)]"
     >
-      <div className="tz-text-xs text-[var(--tz-text-secondary)] font-[var(--tz-font-mono)] tz-tabular-nums">
+      <div className="tz-text-xs text-[var(--tz-text-secondary)] font-mono tz-tabular-nums">
         Sayfa {page} / {totalPages}
         {totalItems !== undefined ? ` (Toplam ${totalItems})` : ''}
       </div>
@@ -54,7 +54,7 @@ export function Pagination({
             size="sm"
             aria-current={p === page ? 'page' : undefined}
             onClick={() => onPageChange(p)}
-            className="font-[var(--tz-font-mono)] tz-tabular-nums min-w-[var(--tz-space-8)]"
+            className="font-mono tz-tabular-nums min-w-[var(--tz-space-8)]"
           >
             {p}
           </Button>

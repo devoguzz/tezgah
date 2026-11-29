@@ -47,7 +47,7 @@ export function Timeline({
               <p className="tz-text-sm font-[var(--tz-weight-semibold)] text-[var(--tz-text-primary)]">
                 {ev.title}
               </p>
-              <time className="tz-text-xs font-[var(--tz-font-mono)] text-[var(--tz-text-muted)] tz-tabular-nums">
+              <time className="tz-text-xs font-mono text-[var(--tz-text-muted)] tz-tabular-nums">
                 {ev.timestamp}
               </time>
             </div>
